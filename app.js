@@ -70,6 +70,7 @@
     nightMode: C.nightMode || 'reloj',
     autoUpdate: C.autoUpdate !== false,
     batteryWarn: def(C.batteryWarn, 30),
+    batteryHigh: def(C.batteryHigh, 90),
     lightningUrl: def(C.lightningUrl, 'rayos.json'),
     lightningNearKm: C.lightningNearKm || 30,
     nightFrameMs: C.nightFrameMs || 1400,
@@ -217,7 +218,60 @@
     return 0;
   }
 
+  /* ======================= Ajuste del modelo con la estación ======================= */
+  /* Compara las últimas horas medidas en la estación con lo que decía el modelo a esas horas
+     y corrige las próximas 12 h con esa diferencia (se va diluyendo hasta desaparecer). */
+  var BIAS = null;
+  function applyBias(d) {
+    var h = d && d.hourly, i, k;
+    if (!h || !h.temperature_2m || !h.time) { return; }
+    if (!h._rawT) { h._rawT = h.temperature_2m.slice(); h._rawA = h.apparent_temperature ? h.apparent_temperature.slice() : null; }
+    if (d.daily && !d.daily._rawMx) { d.daily._rawMx = d.daily.temperature_2m_max.slice(); d.daily._rawMn = d.daily.temperature_2m_min.slice(); }
+    var raw = h._rawT, t = raw.slice(), a = h._rawA ? h._rawA.slice() : null;
+    BIAS = null;
+    if (d.daily) { d.daily.temperature_2m_max = d.daily._rawMx.slice(); d.daily.temperature_2m_min = d.daily._rawMn.slice(); }
+    if (obsFresh() && STN.hours && STN.hours.length) {
+      var pos = {}, diffs = [];
+      for (i = 0; i < h.time.length; i++) { pos[parseLocal(h.time[i]).getTime()] = i; }
+      for (k = STN.hours.length - 1; k >= 0 && diffs.length < 6; k--) {
+        var o = STN.hours[k], ii = o && o.temp != null ? pos[new Date(o.t).getTime()] : null;
+        if (ii != null && raw[ii] != null) { diffs.push(o.temp - raw[ii]); }
+      }
+      if (diffs.length >= 3) {
+        var b = 0; for (k = 0; k < diffs.length; k++) { b += diffs[k]; } b /= diffs.length;
+        b = Math.max(-5, Math.min(5, b));
+        if (Math.abs(b) >= 0.5) {
+          var idx = hourIndex(h, d.current), today = String(h.time[idx]).slice(0, 10), mx = -99, mn = 99;
+          BIAS = { v: b, n: diffs.length };
+          for (i = idx; i < t.length; i++) {
+            var f = Math.max(0, 1 - (i - idx) / 12);
+            if (f <= 0) { break; }
+            t[i] = Math.round((raw[i] + b * f) * 10) / 10;
+            if (a && a[i] != null) { a[i] = Math.round((h._rawA[i] + b * f) * 10) / 10; }
+          }
+          /* máxima y mínima de hoy: lo medido hasta ahora + lo previsto corregido */
+          for (i = 0; i < t.length; i++) { if (String(h.time[i]).slice(0, 10) === today && i >= idx) { mx = Math.max(mx, t[i]); mn = Math.min(mn, t[i]); } }
+          for (k = 0; k < STN.hours.length; k++) {
+            var oh = STN.hours[k], dt = new Date(oh.t);
+            if (!sameDay(dt, now())) { continue; }
+            if (oh.tmax != null) { mx = Math.max(mx, oh.tmax); } else if (oh.temp != null) { mx = Math.max(mx, oh.temp); }
+            if (oh.tmin != null) { mn = Math.min(mn, oh.tmin); } else if (oh.temp != null) { mn = Math.min(mn, oh.temp); }
+          }
+          if (d.daily && String(d.daily.time[0]) === today) {
+            if (mx > -99) { d.daily.temperature_2m_max[0] = mx; }
+            if (mn < 99) { d.daily.temperature_2m_min[0] = mn; }
+          }
+        }
+      }
+    }
+    h.temperature_2m = t;
+    if (a) { h.apparent_temperature = a; }
+    var el = $('bias');
+    if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + String(STN.station || 'la estación').replace(' aeropuerto', '') : ''; }
+  }
+
   function renderWeather(d) {
+    try { applyBias(d); } catch (eB) { BIAS = null; }
     W = d;
     var cur = d.current, h = d.hourly, dl = d.daily;
     var w = wmo(cur.weather_code, cur.is_day);
@@ -2590,10 +2644,56 @@
       if (lastError) { el.className = 'warn'; el.textContent = 'Sin conexión · datos de ' + txt + ' · reintentando' + radarTxt; }
       else { el.className = radarOld ? 'warn' : ''; el.textContent = 'Actualizado ' + txt + (obsFresh() ? ' · ' + STN.station.replace(' aeropuerto', '') + ' ' + hhmm(new Date(STN.time)) : ' · modelo') + radarTxt; }
     }
+    renderOffline();
     var bt = batteryTxt();
     if (bt) { el.textContent = bt.replace(/^ · /, '') + ' · ' + el.textContent.replace(/^Actualizado /, ''); el.className = 'warn'; }
     if (gpsNote) { el.textContent = '➤ ' + gpsNote; el.className = 'warn'; }
     if (frames.length) { showFrame(cur); }
+  }
+
+  /* Sin conexión: franja arriba y valores atenuados para que no parezcan actuales */
+  function renderOffline() {
+    var off = !cfg.demo && (navigator.onLine === false || (lastError && (!lastOk || Date.now() - lastOk > 12 * 60000)));
+    var el = $('offline');
+    if (!el) { el = document.createElement('div'); el.id = 'offline'; document.body.appendChild(el); }
+    document.body.className = document.body.className.replace(/\s*\boffline\b/g, '') + (off ? ' offline' : '');
+    if (!off) { el.className = ''; return; }
+    el.className = 'on';
+    el.textContent = lastOk ? 'Sin conexión · datos de las ' + hhmm(new Date(lastOk)) : 'Sin conexión · reintentando';
+  }
+
+  /* ======================= Panel de estado (tocar la línea de abajo) ======================= */
+  function agoTxt(t) {
+    if (!t) { return '—'; }
+    var m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    return hhmm(new Date(t)) + ' · ' + (m < 1 ? 'ahora' : (m < 90 ? 'hace ' + m + ' min' : (m < 2880 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' días')));
+  }
+  function stRow(name, ok, val, note) {
+    var col = ok === true ? '#3DDC84' : (ok === false ? '#FF7A6B' : '#FFB86B');
+    return '<div class="st-r"><i style="background:' + col + '"></i><b>' + name + '</b><span>' + val + (note ? '<em>' + note + '</em>' : '') + '</span></div>';
+  }
+  function openStatusPanel() {
+    var n = Date.now(), r = '', t;
+    r += stRow('Conexión', navigator.onLine !== false && !lastError, navigator.onLine === false ? 'sin red' : (lastError ? 'falla la descarga · reintentando' : 'bien'));
+    r += stRow('Previsión (Open-Meteo)', lastOk && n - lastOk < 25 * 60000, agoTxt(lastOk));
+    if (isHome) {
+      t = STN && STN.time ? new Date(STN.time).getTime() : 0;
+      r += stRow('Estación ' + (STN && STN.station ? STN.station : 'Reus'), obsFresh() ? true : (t ? null : false), agoTxt(t), obsFresh() ? '' : 'se usa el modelo');
+      r += stRow('Ajuste del modelo', BIAS ? true : null, BIAS ? (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° (' + BIAS.n + ' h comparadas)' : 'sin ajuste', BIAS ? '' : 'modelo y estación coinciden o faltan datos');
+      t = AL && AL.updated ? new Date(AL.updated).getTime() : 0;
+      r += stRow('Avisos AEMET', t && n - t < 3 * 3600000 ? true : false, agoTxt(t));
+      t = MC && MC.updated ? new Date(MC.updated).getTime() : 0;
+      r += stRow('Avisos Meteocat', t && n - t < 6 * 3600000 ? true : null, t ? agoTxt(t) : 'sin clave');
+      r += stRow('Historial estación', HIST ? true : null, HIST && HIST.days ? Object.keys(HIST.days).length + ' días' : 'sin datos');
+      t = EXT && EXT.updated ? new Date(EXT.updated).getTime() : 0;
+      r += stRow('Récords oficiales', EXT ? true : null, t ? agoTxt(t) : (EXT ? 'cargados' : 'sin datos'));
+    }
+    var age = radarAgeMin();
+    r += stRow('Radar', obsFrames.length ? age <= cfg.radarStaleMin : false, obsFrames.length ? 'imagen de hace ' + age + ' min' : 'sin imágenes');
+    if (BAT) { r += stRow('Batería', BAT.charging ? (BAT.level >= cfg.batteryHigh ? null : true) : (BAT.level > cfg.batteryWarn ? null : false), BAT.level + ' % · ' + (BAT.charging ? 'cargando' : 'sin cargar')); }
+    r += stRow('Ubicación', true, esc(cfg.name) + (isHome ? ' · zona de casa' : ' · fuera de casa'));
+    r += stRow('Versión', true, APP_V ? APP_V.slice(6, 8) + '/' + APP_V.slice(4, 6) + ' ' + APP_V.slice(8, 10) + ':' + APP_V.slice(10, 12) + ' UTC' : '—');
+    showPanel(iconSvg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', '#5EC8FF'), 'Diagnóstico', 'Estado de los datos', '<div class="st-list">' + r + '</div>');
   }
 
   /* Si falla, vuelve a probar a los 30 s, 1, 2 y 5 min; si va bien, a la frecuencia normal */
@@ -3146,7 +3246,14 @@
   var BAT = null;
   function watchBattery() {
     try {
-      if (!navigator.getBattery) { return; }
+      if (!navigator.getBattery) {
+        /* Fully Kiosk con la interfaz JavaScript activada */
+        if (window.fully && fully.getBatteryLevel) {
+          var fb = function () { try { BAT = { level: Math.round(+fully.getBatteryLevel()), charging: !!fully.isPlugged() }; updateStatus(); } catch (e2) { /* nada */ } };
+          fb(); setInterval(fb, 120000);
+        }
+        return;
+      }
       navigator.getBattery().then(function (b) {
         function upd() { BAT = { level: Math.round(b.level * 100), charging: b.charging }; updateStatus(); }
         upd();
@@ -3159,6 +3266,8 @@
     if (!BAT || cfg.demo) { return ''; }
     if (!BAT.charging) { return ' · ⚠ ' + BAT.level + ' % sin cargar'; }
     if (BAT.level <= cfg.batteryWarn) { return ' · Batería ' + BAT.level + ' %'; }
+    /* siempre enchufada al 100 % la batería se hincha: avisa para cortar la carga (enchufe con temporizador) */
+    if (BAT.charging && BAT.level >= cfg.batteryHigh && isFixedTablet()) { return ' · 🔋 ' + BAT.level + ' % · conviene desenchufar'; }
     return '';
   }
 
@@ -3227,6 +3336,7 @@
     antiBurn();
     registerSW();
     watchBattery();
+    try { $('statusrow').onclick = openStatusPanel; window.addEventListener('offline', updateStatus); } catch (eS) { /* nada */ }
     loadLightning();
 
     $('play').onclick = function () {

@@ -72,6 +72,31 @@ jobs:
           python3 tools/rayos.py
       - name: Guardar si ha cambiado
         run: |
+          # si solo cambia la hora de "updated", no se guarda (salvo una vez por hora, para que se vea que la tarea sigue viva)
+          python3 - <<'PY'
+          import json, subprocess, datetime
+          for f in ["avisos.json", "meteocat.json", "clima.json", "observacion.json", "historial.json", "extremos.json", "rayos.json"]:
+              try:
+                  new = json.load(open(f))
+                  old = json.loads(subprocess.run(["git", "show", "HEAD:" + f], capture_output=True, text=True, check=True).stdout)
+              except Exception:
+                  continue
+              if not isinstance(new, dict) or not isinstance(old, dict):
+                  if new == old:
+                      subprocess.run(["git", "checkout", "HEAD", "--", f])
+                  continue
+              a = dict(new); b = dict(old); u = old.get("updated"); a.pop("updated", None); b.pop("updated", None)
+              if a != b:
+                  continue
+              edad = 0
+              try:
+                  edad = (datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(str(u).replace("Z", "+00:00"))).total_seconds()
+              except Exception:
+                  pass
+              if edad < 55 * 60:
+                  subprocess.run(["git", "checkout", "HEAD", "--", f])
+                  print("Sin cambios:", f)
+          PY
           for f in avisos.json meteocat.json clima.json observacion.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
           git config user.name "avisos-bot"
