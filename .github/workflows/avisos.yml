@@ -110,4 +110,5 @@ jobs:
           git config user.name "avisos-bot"
           git config user.email "avisos-bot@users.noreply.github.com"
           git commit -m "Datos AEMET $(date -u +%H:%M)"
+          git pull --rebase -X theirs origin main || git pull --rebase origin main
           git push

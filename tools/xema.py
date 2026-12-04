@@ -57,7 +57,7 @@ def elegir_estacion(est):
     """Estación operativa más cercana (se guarda; solo se busca una vez)."""
     if est.get("estacion") and (not FORZAR or est["estacion"]["codi"] == FORZAR):
         return est["estacion"]
-    lista = pedir("/estacions/metadades?estat=ope", est)
+    lista = pedir("/estacions/metadades?estat=ope&data=" + datetime.now(timezone.utc).strftime("%Y-%m-%dZ"), est)
     mejor, dmin = None, 1e9
     for s in lista:
         c = s.get("coordenades") or {}
