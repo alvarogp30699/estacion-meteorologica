@@ -157,9 +157,8 @@ def main():
         o = conv(por_t[t])
         if f.astimezone(TZ).date() == hoy and o.get("rain") is not None:
             lluvia += o["rain"]
-        hk = f.replace(minute=0)
         if o.get("temp") is not None:
-            tmx[hk] = max(tmx.get(hk, -99), o["temp"]); tmn[hk] = min(tmn.get(hk, 99), o["temp"])
+            tmx[f] = o["temp"]; tmn[f] = o["temp"]
         if f.minute == 0:
             horas[f.isoformat()] = {"t": f.isoformat(), "temp": o.get("temp"), "tmax": None, "tmin": None, "rain": o.get("rain"),
                                     "hum": o.get("hum"), "wind": o.get("wind"), "gust": o.get("gust")}
@@ -173,7 +172,8 @@ def main():
     lista = [h for h in lista if ahora - fecha(h["t"]) < timedelta(hours=26)]
 
     u = conv(por_t[tiempos[-1]])
-    res = {"station": st["nom"], "id": st["codi"], "source": "Meteocat (XEMA)", "km": st.get("km"),
+    corto = st["nom"].split(" - ")[0].strip() or st["nom"]
+    res = {"station": corto, "station_full": st["nom"], "id": st["codi"], "source": "Meteocat (XEMA)", "km": st.get("km"),
            "hours": lista, "time": fecha(tiempos[-1]).isoformat(),
            "temp": u.get("temp"), "hum": u.get("hum"), "wind": u.get("wind"), "gust": u.get("gust"), "dir": u.get("dir"),
            "pressure": u.get("pres"), "rain_1h": None, "rain_today": round(lluvia, 1),
