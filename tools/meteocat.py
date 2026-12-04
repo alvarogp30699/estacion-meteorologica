@@ -13,6 +13,8 @@ COMARCA_ID = int(os.environ.get("COMARCA_ID", "36"))  # 36 = Tarragonès (se com
 OUT = os.environ.get("SALIDA", "meteocat.json")
 TZ = ZoneInfo("Europe/Madrid")
 BASE = "https://api.meteo.cat"
+ESTADO = os.environ.get("ESTADO", "meteocat_estado.json")
+PRED_MAX_MES = int(os.environ.get("PRED_MAX_MES", "95"))
 
 # grau de perill 1-2 moderat (groc), 3-4 alt (taronja), 5-6 molt alt (vermell)
 def nivel(perill):
@@ -97,7 +99,33 @@ def main():
         if not CLAVE:
             print("Sin METEOCAT_API_KEY: se omiten los avisos de Meteocat")
             return
-        cid = comarca_id()
+        # plan gratuito: 100 consultas de predicción al mes → cada 8 h normalmente,
+        # cada 2 h si AEMET tiene algún aviso activo, y nunca más de PRED_MAX_MES
+        try:
+            est = json.load(open(ESTADO, encoding="utf-8"))
+        except Exception:
+            est = {}
+        ahora = datetime.now(timezone.utc)
+        mes = ahora.strftime("%Y-%m")
+        if est.get("mes") != mes:
+            est.update({"mes": mes, "xema": 0, "pred": 0})
+        try:
+            hay_aemet = bool(json.load(open("avisos.json", encoding="utf-8")).get("alerts"))
+        except Exception:
+            hay_aemet = False
+        cada = timedelta(hours=2 if hay_aemet else 8)
+        ult = est.get("ultima_pred")
+        if ult and ahora - datetime.fromisoformat(ult) < cada - timedelta(minutes=5):
+            print("Avisos de Meteocat consultados hace poco; se espera para no gastar consultas")
+            return
+        if est.get("pred", 0) >= PRED_MAX_MES:
+            print("Límite mensual de consultas de predicción alcanzado:", est["pred"])
+            return
+        est["pred"] = est.get("pred", 0) + 1
+        est["ultima_pred"] = ahora.replace(microsecond=0).isoformat()
+        with open(ESTADO, "w", encoding="utf-8") as f:
+            json.dump(est, f, ensure_ascii=False, indent=1)
+        cid = COMARCA_ID
         episodios = pedir("/pronostic/v1/smp/episodis-oberts")
     avisos = extraer(episodios, cid)
     data = {"updated": datetime.now(timezone.utc).replace(microsecond=0).isoformat(), "zone": COMARCA, "alerts": avisos}

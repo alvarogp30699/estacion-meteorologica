@@ -47,6 +47,7 @@
     autoplay: C.autoplay === true,
     playLoops: C.playLoops || 3,
     obsUrl: def(C.obsUrl, 'observacion.json'),
+    xemaUrl: def(C.xemaUrl, 'xema.json'),
     obsMaxAgeMin: C.obsMaxAgeMin || 180,
     sound: C.sound !== false,
     soundVolume: def(C.soundVolume, 0.25),
@@ -684,19 +685,21 @@
     return { rec: { tmax: t, tmaxD: D, tmaxY: Y, tmin: tn, tminD: D, tminY: Y, rain: r, rainD: D, rainY: Y, gust: g, gustD: D, gustY: Y } };
   }
   function measuredToday() {
-    if (!isHome || !STN || !obsFresh()) { return null; }
+    /* los récords oficiales son de la estación de AEMET: se compara con lo medido allí */
+    var S = STN_A;
+    if (!isHome || !S || !S.time || Date.now() - new Date(S.time).getTime() > cfg.obsMaxAgeMin * 60000) { return null; }
     var k = dkey(now()), h = HIST && HIST.days ? HIST.days[k] : null, o = { tmax: null, tmin: null, rain: null, gust: null };
     function mx(a, b) { return a == null ? b : (b == null ? a : Math.max(a, b)); }
     function mn(a, b) { return a == null ? b : (b == null ? a : Math.min(a, b)); }
     if (h) { o.tmax = h.tmax; o.tmin = h.tmin; o.gust = h.gust; }
-    o.tmax = mx(o.tmax, STN.temp); o.tmin = mn(o.tmin, STN.temp); o.gust = mx(o.gust, STN.gust); o.rain = STN.rain_today;
+    o.tmax = mx(o.tmax, S.temp); o.tmin = mn(o.tmin, S.temp); o.gust = mx(o.gust, S.gust); o.rain = S.rain_today;
     return o;
   }
   function recordState() {
     var st = { broken: [], near: [] };
     if (!EXT || !EXT.rec) { return st; }
     var R = EXT.rec, me = measuredToday(); if (!me) { return st; }
-    var m = now().getMonth(), mes = MONTHS[m], name = (STN && STN.station) || 'la estación', y = String(now().getFullYear()), d = String(now().getDate());
+    var m = now().getMonth(), mes = MONTHS[m], name = (STN_A && STN_A.station) || 'la estación', y = String(now().getFullYear()), d = String(now().getDate());
     var defs = [
       { key: 'tmax', v: me.tmax, hi: true, what: 'calor', unit: '°', dec: 1, nearBy: function (v, r) { return v >= r - 0.5; } },
       { key: 'tmin', v: me.tmin, hi: false, what: 'frío', unit: '°', dec: 1, nearBy: function (v, r) { return v <= r + 0.5; } },
@@ -1539,7 +1542,20 @@
   function loadObs() {
     if (cfg.demo || !cfg.obsUrl) { return; }
     var sep = cfg.obsUrl.indexOf('?') < 0 ? '?' : '&';
-    getJSON(cfg.obsUrl + sep + 't=' + Date.now(), function (d) { STN = d; if (W) { renderWeather(W); } updateStatus(); renderRecord(); }, function () { STN = null; });
+    getJSON(cfg.obsUrl + sep + 't=' + Date.now(), function (d) { STN_A = d; pickStation(); }, function () { STN_A = null; pickStation(); });
+    /* estación de Meteocat más cercana (si hay clave en GitHub): manda si está al día */
+    if (cfg.xemaUrl) {
+      getJSON(cfg.xemaUrl + (cfg.xemaUrl.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), function (d) { STN_X = d; pickStation(); }, function () { STN_X = null; pickStation(); });
+    }
+  }
+  var STN_A = null, STN_X = null;
+  function freshObs(o) { return o && o.time && Date.now() - new Date(o.time).getTime() < 100 * 60000 && sameDay(new Date(o.time), now()); }
+  function pickStation() {
+    var prev = STN;
+    STN = freshObs(STN_X) ? STN_X : STN_A;
+    if (W) { renderWeather(W); }
+    updateStatus(); renderRecord();
+    return prev;
   }
   function obsFresh() {
     if (!isHome || !STN || !STN.time) { return false; }
@@ -1593,7 +1609,7 @@
   function activeAlerts() {
     var out = [], n = now();
     if (!isHome) { return out; }
-    var all = (AL && AL.alerts ? AL.alerts : []).concat(MC && MC.alerts && Date.now() - new Date(MC.updated).getTime() < 6 * 3600000 ? MC.alerts : []);
+    var all = (AL && AL.alerts ? AL.alerts : []).concat(MC && MC.alerts && Date.now() - new Date(MC.updated).getTime() < 10 * 3600000 ? MC.alerts : []);
     for (var i = 0; i < all.length; i++) {
       var a = all[i];
       if (LEVEL_RANK[a.level] && new Date(a.expires) > n) { out.push(a); }
@@ -2036,7 +2052,7 @@
     map = L.map('map', { zoomControl: false, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false, minZoom: 5, maxZoom: 10 })
       .setView([cfg.lat, cfg.lon], cfg.zoom);
     map.attributionControl.setPrefix(false);
-    map.attributionControl.addAttribution('Previsión <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0) · Avisos AEMET · Rayos &copy; EUMETSAT');
+    map.attributionControl.addAttribution('Previsión <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0) · Avisos AEMET · Observaciones AEMET y Meteocat (XEMA) · Rayos &copy; EUMETSAT');
     map.on('dragstart zoomstart', function () { if (!programmatic) { userMoved = true; } touchFull(); });
     map.on('click', function () { if (!full) { enterFull(); } else { touchFull(); } });
     if (cfg.radarFade) { $('radar').className += ' fade'; }
@@ -2678,12 +2694,13 @@
     r += stRow('Previsión (Open-Meteo)', lastOk && n - lastOk < 25 * 60000, agoTxt(lastOk));
     if (isHome) {
       t = STN && STN.time ? new Date(STN.time).getTime() : 0;
-      r += stRow('Estación ' + (STN && STN.station ? STN.station : 'Reus'), obsFresh() ? true : (t ? null : false), agoTxt(t), obsFresh() ? '' : 'se usa el modelo');
+      r += stRow('Estación ' + (STN && STN.station ? STN.station : 'Reus'), obsFresh() ? true : (t ? null : false), agoTxt(t), obsFresh() ? (STN === STN_X ? 'Meteocat' + (STN.km ? ' · a ' + fmtNum(STN.km, 1) + ' km' : '') : 'AEMET') : 'se usa el modelo');
+      if (STN_X && STN !== STN_X) { r += stRow('Meteocat ' + (STN_X.station || ''), null, agoTxt(STN_X.time ? new Date(STN_X.time).getTime() : 0), 'atrasada · se usa AEMET'); }
       r += stRow('Ajuste del modelo', BIAS ? true : null, BIAS ? (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° (' + BIAS.n + ' h comparadas)' : 'sin ajuste', BIAS ? '' : 'modelo y estación coinciden o faltan datos');
       t = AL && AL.updated ? new Date(AL.updated).getTime() : 0;
       r += stRow('Avisos AEMET', t && n - t < 3 * 3600000 ? true : false, agoTxt(t));
       t = MC && MC.updated ? new Date(MC.updated).getTime() : 0;
-      r += stRow('Avisos Meteocat', t && n - t < 6 * 3600000 ? true : null, t ? agoTxt(t) : 'sin clave');
+      r += stRow('Avisos Meteocat', t && n - t < 10 * 3600000 ? true : null, t ? agoTxt(t) : 'sin clave');
       r += stRow('Historial estación', HIST ? true : null, HIST && HIST.days ? Object.keys(HIST.days).length + ' días' : 'sin datos');
       t = EXT && EXT.updated ? new Date(EXT.updated).getTime() : 0;
       r += stRow('Récords oficiales', EXT ? true : null, t ? agoTxt(t) : (EXT ? 'cargados' : 'sin datos'));

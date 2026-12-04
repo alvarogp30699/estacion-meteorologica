@@ -29,6 +29,14 @@ jobs:
           COMARCA: "Tarragonès"
           COMARCA_ID: "36"
         run: python3 tools/meteocat.py
+      - name: Estación de Meteocat más cercana (XEMA, necesita METEOCAT_API_KEY)
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          METEOCAT_API_KEY: ${{ secrets.METEOCAT_API_KEY }}
+          LAT: "41.0765"
+          LON: "1.1414"
+        run: python3 tools/xema.py
       - name: Clima precalculado (normales y récords, una vez al mes)
         continue-on-error: true
         timeout-minutes: 4
@@ -75,7 +83,7 @@ jobs:
           # si solo cambia la hora de "updated", no se guarda (salvo una vez por hora, para que se vea que la tarea sigue viva)
           python3 - <<'PY'
           import json, subprocess, datetime
-          for f in ["avisos.json", "meteocat.json", "clima.json", "observacion.json", "historial.json", "extremos.json", "rayos.json"]:
+          for f in ["avisos.json", "meteocat.json", "clima.json", "observacion.json", "xema.json", "historial.json", "extremos.json", "rayos.json"]:
               try:
                   new = json.load(open(f))
                   old = json.loads(subprocess.run(["git", "show", "HEAD:" + f], capture_output=True, text=True, check=True).stdout)
@@ -97,7 +105,7 @@ jobs:
                   subprocess.run(["git", "checkout", "HEAD", "--", f])
                   print("Sin cambios:", f)
           PY
-          for f in avisos.json meteocat.json clima.json observacion.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
+          for f in avisos.json meteocat.json clima.json observacion.json xema.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
           git config user.name "avisos-bot"
           git config user.email "avisos-bot@users.noreply.github.com"
