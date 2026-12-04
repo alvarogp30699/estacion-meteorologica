@@ -787,3 +787,13 @@ body.offline #temp, body.offline #wind, body.offline #hum, body.offline #rain, b
 .st-r b { font-weight: 600; color: #E8EEF9; -webkit-flex: 1; flex: 1; min-width: 0; }
 .st-r span { color: #B8C4DA; text-align: right; }
 .st-r em { display: block; font-style: normal; font-size: 12px; color: #8494AF; }
+
+/* App en la pantalla de inicio del iPhone (modo standalone): iOS difumina la franja de arriba,
+   así que se deja más hueco bajo la hora y se pone una franja opaca detrás de la barra de estado */
+@media (display-mode: standalone) {
+  #app { padding-top: calc(env(safe-area-inset-top) + 22px) !important; }
+  body:before { content: ''; position: fixed; z-index: 8000; left: 0; right: 0; top: 0; height: env(safe-area-inset-top);
+    background: #0B1220; pointer-events: none; }
+}
+html.standalone #app { padding-top: calc(env(safe-area-inset-top) + 22px) !important; }
+html.standalone body:before { content: ''; position: fixed; z-index: 8000; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: #0B1220; pointer-events: none; }

@@ -1549,7 +1549,7 @@
     }
   }
   var STN_A = null, STN_X = null;
-  function freshObs(o) { return o && o.time && Date.now() - new Date(o.time).getTime() < 100 * 60000 && sameDay(new Date(o.time), now()); }
+  function freshObs(o) { return o && o.time && Date.now() - new Date(o.time).getTime() < 150 * 60000 && sameDay(new Date(o.time), now()); }
   function pickStation() {
     var prev = STN;
     STN = freshObs(STN_X) ? STN_X : STN_A;
@@ -3306,6 +3306,7 @@
   }
 
   /* Para diagnosticar desde la consola del navegador: estacionDebug() */
+  try { if (window.navigator.standalone) { document.documentElement.className += ' standalone'; } } catch (eSa) { /* nada */ }
   window.estacionDebug = function () { return { home: isHome, place: cfg.name, obs: STN, obsFresh: obsFresh(), alerts: AL, radarHere: radarHere, radarEta: radarEta, battery: BAT, version: APP_V }; };
 
   /* ======================= Arranque ======================= */
