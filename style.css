@@ -797,3 +797,9 @@ body.offline #temp, body.offline #wind, body.offline #hum, body.offline #rain, b
 }
 html.standalone #app { padding-top: calc(env(safe-area-inset-top) + 22px) !important; }
 html.standalone body:before { content: ''; position: fixed; z-index: 8000; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: #0B1220; pointer-events: none; }
+
+/* Paneles de detalle: que nunca queden bajo la barra de estado ni la barra de inicio del iPhone */
+#daypanel { box-sizing: border-box;
+  padding-top: calc(env(safe-area-inset-top) + 10px); padding-bottom: calc(env(safe-area-inset-bottom) + 10px);
+  padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+#daypanel .dp-box { max-height: 100%; }
