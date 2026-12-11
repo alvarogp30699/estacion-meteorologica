@@ -1,37 +1,7 @@
 {
- "updated": "2026-12-11T21:45:44+00:00",
- "zone": "Costa - Litoral sur de Tarragona",
+ "updated": "2026-12-11T23:00:38+00:00",
+ "zone": "Prelitoral sur de Tarragona",
  "alerts": [
-  {
-   "level": "amarillo",
-   "event": "Fenómenos costeros",
-   "detail": "Viento del norte y noroeste de 50 a 60 km/h (fuerza 7) con olas de 2 a 3 m",
-   "description": "Viento del norte y noroeste de 50 a 60 km/h (fuerza 7) con olas de 2 a 3 m.",
-   "instruction": "Esté atento. Manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños moderados a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
-   "headline": "Aviso de costeros de nivel amarillo. Costa - Litoral sur de Tarragona",
-   "onset": "2026-12-11T07:00:00+01:00",
-   "expires": "2026-12-11T23:59:59+01:00"
-  },
-  {
-   "level": "amarillo",
-   "event": "Viento",
-   "detail": "Rachas máximas: 80 km/h",
-   "description": "Rachas máximas: 80 km/h. Viento del noroeste.",
-   "instruction": "Esté atento. Manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños moderados a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
-   "headline": "Aviso de vientos de nivel amarillo. Litoral sur de Tarragona",
-   "onset": "2026-12-11T07:00:00+01:00",
-   "expires": "2026-12-11T23:59:59+01:00"
-  },
-  {
-   "level": "naranja",
-   "event": "Viento",
-   "detail": "Rachas máximas: 100 km/h",
-   "description": "Rachas máximas: 100 km/h. Viento del noroeste, afectando preferentemente al tercio sur.",
-   "instruction": "Esté preparado. Tome precauciones y manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños graves a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
-   "headline": "Aviso de vientos de nivel naranja. Prelitoral sur de Tarragona",
-   "onset": "2026-12-11T07:00:00+01:00",
-   "expires": "2026-12-11T23:59:59+01:00"
-  },
   {
    "level": "amarillo",
    "event": "Viento",
