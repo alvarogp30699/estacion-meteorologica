@@ -1,17 +1,5 @@
 {
- "updated": "2026-12-11T17:00:44+00:00",
+ "updated": "2026-12-11T19:15:48+00:00",
  "zone": "Tarragonès",
- "alerts": [
-  {
-   "level": "amarillo",
-   "event": "Viento",
-   "detail": "Racha máxima > 72 km/h (20 m/s)",
-   "description": "El vent bufarà de component nord i oest. Al Pirineu el llindar d'avís se superarà als cims.",
-   "onset": "2026-12-11T06:00:00+01:00",
-   "expires": "2026-12-11T12:00:00+01:00",
-   "source": "Meteocat",
-   "headline": "",
-   "instruction": ""
-  }
- ]
+ "alerts": []
 }
