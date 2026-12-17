@@ -1796,20 +1796,33 @@
     var svg = '', fmt = o.fmt || function (v) { return Math.round(v); };
     var hasLine = false;
     for (i = 0; i < n; i++) { if (pts[i].a != null) { hasLine = true; break; } }
+    /* gráficos solo de barras (lluvia): escala redonda con rejilla y línea base */
+    var rTop = 0;
+    if (!hasLine) {
+      var steps = [0.5, 1, 2, 3, 5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500];
+      var need = Math.max(rmax, o.rMin || 1);
+      for (var si = 0; si < steps.length; si++) { if (steps[si] >= need) { rTop = steps[si]; break; } }
+      if (!rTop) { rTop = Math.ceil(need / 100) * 100; }
+      for (var gg = 0; gg <= 2; gg++) {
+        var gyv = Hd - B - (Hd - T - B) * gg / 2;
+        svg += '<line x1="' + L + '" x2="' + (Wd - R) + '" y1="' + gyv.toFixed(1) + '" y2="' + gyv.toFixed(1) + '" stroke="' + (gg ? '#22304A' : '#3A4C6E') + '"/>' +
+          '<text x="' + (L - 8) + '" y="' + (gyv + 4).toFixed(1) + '" fill="#9AA9C2" font-size="12" text-anchor="end">' + (gg ? mmTxt(rTop * gg / 2) : '0') + '</text>';
+      }
+    }
     for (var g = 0; hasLine && g <= 4; g++) {
       var gv = lo + (hi - lo) * g / 4;
       svg += '<line x1="' + L + '" x2="' + (Wd - R) + '" y1="' + Y(gv).toFixed(1) + '" y2="' + Y(gv).toFixed(1) + '" stroke="#22304A"/>' +
         '<text x="' + (L - 8) + '" y="' + (Y(gv) + 4).toFixed(1) + '" fill="#9AA9C2" font-size="12" text-anchor="end">' + fmt(gv) + '</text>';
     }
     if (o.nowIdx != null && o.nowIdx >= 0 && o.nowIdx < n) {
-      svg += '<rect x="' + X(o.nowIdx).toFixed(1) + '" y="' + T + '" width="' + (Wd - R - X(o.nowIdx)).toFixed(1) + '" height="' + (Hd - T - B) + '" fill="rgba(183,156,255,0.05)"/>' +
-        '<line x1="' + X(o.nowIdx).toFixed(1) + '" x2="' + X(o.nowIdx).toFixed(1) + '" y1="' + (T - 4) + '" y2="' + (Hd - B) + '" stroke="#FFFFFF" stroke-dasharray="3 3" opacity="0.6"/>' +
-        '<text x="' + (X(o.nowIdx) + 4).toFixed(1) + '" y="' + (Hd - B - 6) + '" fill="#FFFFFF" font-size="11" opacity="0.8">ahora</text>';
+      if (o.shade !== false) { svg += '<rect x="' + X(o.nowIdx).toFixed(1) + '" y="' + T + '" width="' + (Wd - R - X(o.nowIdx)).toFixed(1) + '" height="' + (Hd - T - B) + '" fill="rgba(183,156,255,0.05)"/>'; }
+      svg += '<line x1="' + X(o.nowIdx).toFixed(1) + '" x2="' + X(o.nowIdx).toFixed(1) + '" y1="' + (T - 4) + '" y2="' + (Hd - B) + '" stroke="#FFFFFF" stroke-dasharray="3 3" opacity="0.6"/>' +
+        '<text x="' + (X(o.nowIdx) + 4).toFixed(1) + '" y="' + (hasLine ? Hd - B - 6 : T + 2) + '" fill="#FFFFFF" font-size="11" opacity="0.8">ahora</text>';
     }
     var bw = Math.min(16, (Wd - L - R) / n * 0.62);
     for (i = 0; i < n; i++) {
       if (pts[i].r) {
-        var bh = Math.max(3, pts[i].r / Math.max(rmax, o.rMin || 2) * (Hd - T - B) * 0.55);
+        var bh = Math.max(3, hasLine ? pts[i].r / Math.max(rmax, o.rMin || 2) * (Hd - T - B) * 0.55 : pts[i].r / rTop * (Hd - T - B));
         svg += '<rect x="' + (X(i) - bw / 2).toFixed(1) + '" y="' + (Hd - B - bh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" fill="' + (pts[i].rc || o.rColor || '#5BA8FF') + '" opacity="0.85"/>';
         if (o.rLabels !== false && n <= 30 && (Wd >= 600 || n <= 12 || pts[i].r >= rmax * 0.25)) { svg += '<text x="' + X(i).toFixed(1) + '" y="' + (Hd - B - bh - 4).toFixed(1) + '" fill="#DCE8FA" font-size="11" text-anchor="middle">' + (o.rFmt ? o.rFmt(pts[i].r) : mmTxt(pts[i].r)) + '</text>'; }
       }
@@ -1907,34 +1920,40 @@
         buildChart(pts, { nowIdx: wnd.nowIdx, aColor: '#7FB6FF', yMin: 0, yMax: 100, fixed: true, fmt: function (v) { return Math.round(v) + '%'; } }) +
         legend([['#7FB6FF', 'humedad relativa (%)']]) + '<div class="ch-sub">Punto de rocío: la temperatura a la que el aire se satura. Si la temperatura baja hasta él, se forma rocío o niebla.</div>');
     } else if (k === 'rain') {
-      /* hoy, hora a hora: medido en la estación si lo hay; si no, el modelo */
-      var today = String(d.time[0]), src;
-      if (obsFresh() && STN.hours && STN.hours.length) {
-        src = 'medido en ' + STN.station;
-        for (i = 0; i < STN.hours.length; i++) { var o = STN.hours[i], od = new Date(o.t); if (sameDay(od, now())) { pts.push({ d: od, r: o.rain || 0, rc: '#5BA8FF' }); } }
+      /* hoy, hora a hora (00–23): lo medido en la estación hasta ahora y el modelo para el resto */
+      var today = String(d.time[0]), stOk = obsFresh() && STN.hours && STN.hours.length, byT = {}, nowI = -1, meas = 0, rest = 0, hasSt = false;
+      if (stOk) { for (i = 0; i < STN.hours.length; i++) { var oh = STN.hours[i]; byT[new Date(oh.t).getTime()] = oh; } }
+      for (j = 0; j < h.time.length; j++) {
+        if (String(h.time[j]).slice(0, 10) !== today) { continue; }
+        var hd = parseLocal(h.time[j]), fut = hd.getTime() > now().getTime() - 3600000 + 60000 && hd > now();
+        var so = byT[hd.getTime()], r;
+        if (hd <= now() && hd.getHours() === now().getHours()) { nowI = pts.length; }
+        if (!fut && so && so.rain != null) { r = so.rain; hasSt = true; pts.push({ d: hd, r: r, rc: '#5BA8FF' }); meas += r; }
+        else if (!fut) { r = h.precipitation[j] || 0; pts.push({ d: hd, r: r, rc: stOk ? 'rgba(91,168,255,0.45)' : '#5BA8FF' }); if (!stOk) { meas += r; } }
+        else { r = h.precipitation[j] || 0; pts.push({ d: hd, r: r, rc: 'rgba(183,156,255,0.8)' }); rest += r; }
       }
-      if (!pts.length) {
-        src = 'modelo';
-        for (j = 0; j < h.time.length; j++) { if (String(h.time[j]).slice(0, 10) === today) { var hd = parseLocal(h.time[j]); pts.push({ d: hd, r: h.precipitation[j] || 0, rc: hd > now() ? 'rgba(183,156,255,0.75)' : '#5BA8FF' }); } }
-      }
-      var tot = 0; for (i = 0; i < pts.length; i++) { tot += pts[i].r; }
-      var body = '<div class="al-k">Hoy, hora a hora · ' + esc(src) + (src === 'modelo' ? ' (violeta = previsto)' : '') + '</div>' +
-        buildChart(pts, { h: 170, yMin: 0, yMax: 1, every: 2, bKey: false, rMin: 1 }) +
-        '<div class="al-k">Últimos 7 días y próximos 7 (modelo)</div><div id="rain-days" class="loc-empty">Cargando…</div>' + yearHtml();
-      showPanel(iconSvg(IC_DROP, '#5BA8FF'), 'Lluvia · ' + esc(cfg.name), 'Hoy ' + mmTxt(tot) + ' mm', body);
+      if (stOk && STN.rain_today != null) { meas = STN.rain_today; }
+      var src = hasSt ? 'azul = medido en ' + esc(STN.station) : 'azul = modelo';
+      var body = '<div class="al-k">Hoy, hora a hora</div>' +
+        buildChart(pts, { h: 170, every: 2, bKey: false, rMin: 1, nowIdx: nowI, shade: false }) +
+        '<div class="ch-sub">' + src + ' · violeta = previsto</div>' +
+        '<div class="al-k">Últimos 7 días y próximos 7</div><div id="rain-days" class="loc-empty">Cargando…</div>' + yearHtml();
+      showPanel(iconSvg(IC_DROP, '#5BA8FF'), 'Lluvia · ' + esc(cfg.name), 'Hoy ' + mmTxt(meas) + ' mm' + (rest >= 0.1 ? ' · +' + mmTxt(rest) + ' previstos' : ''), body);
       var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + cfg.lat + '&longitude=' + cfg.lon + '&daily=precipitation_sum,precipitation_probability_max&past_days=7&forecast_days=7&timezone=' + encodeURIComponent(TZ);
       getJSON(url, function (r) {
         var el = $('rain-days'); if (!el || !r.daily) { return; }
-        var dp2 = [], ni = 0, sumP = 0;
+        var dp2 = [], ni = 0, sumP = 0, fromHist = 0;
         for (var q = 0; q < r.daily.time.length; q++) {
-          var dd = parseLocal(r.daily.time[q] + 'T12:00'), fut = dd > now() && !sameDay(dd, now());
-          if (sameDay(dd, now())) { ni = q; }
-          if (!fut && !sameDay(dd, now())) { sumP += r.daily.precipitation_sum[q] || 0; }
-          dp2.push({ d: dd, lab: sameDay(dd, now()) ? 'hoy' : DOW[dd.getDay()].toLowerCase() + ' ' + dd.getDate(), r: r.daily.precipitation_sum[q] || 0, rc: fut ? 'rgba(183,156,255,0.75)' : '#5BA8FF' });
+          var dd = parseLocal(r.daily.time[q] + 'T12:00'), isT = sameDay(dd, now()), fut = dd > now() && !isT;
+          var v = r.daily.precipitation_sum[q] || 0, col = fut ? 'rgba(183,156,255,0.8)' : '#5BA8FF';
+          if (isT) { ni = q; v = meas + rest; }
+          else if (!fut && isHome && HIST && HIST.days && HIST.days[dkey(dd)] && HIST.days[dkey(dd)].rain != null) { v = HIST.days[dkey(dd)].rain; fromHist++; }
+          if (!fut && !isT) { sumP += v; }
+          dp2.push({ d: dd, lab: isT ? 'hoy' : DOW[dd.getDay()].toLowerCase() + ' ' + dd.getDate(), r: v, rc: col });
         }
         el.className = '';
-        el.innerHTML = buildChart(dp2, { h: 170, yMin: 0, yMax: 1, every: 1, bKey: false, nowIdx: ni, rMin: 2 }) +
-          '<div class="ch-sub">Últimos 7 días: ' + mmTxt(sumP) + ' mm (modelo) · azul = pasado, violeta = previsto</div>';
+        el.innerHTML = buildChart(dp2, { h: 170, every: 1, bKey: false, nowIdx: ni, rMin: 2, shade: false }) +
+          '<div class="ch-sub">Últimos 7 días: ' + mmTxt(sumP) + ' mm' + (fromHist ? ' (medido en ' + esc((HIST && HIST.station) || 'la estación') + ')' : ' (modelo)') + ' · hoy: medido + previsto · violeta = previsión</div>';
       }, function () { var el = $('rain-days'); if (el) { el.textContent = 'Sin conexión.'; } });
     } else if (k === 'press') {
       wnd = hourWindow(24, 24);

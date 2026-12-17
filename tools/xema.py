@@ -151,23 +151,26 @@ def main():
     except Exception:
         pass
     lluvia = 0.0
-    tmx, tmn = {}, {}
+    # se agrupa por horas: la XEMA da lecturas de 30 min (la hora de la lectura es el inicio del periodo),
+    # así que cada hora suma la lluvia de sus dos medias horas y guarda la máxima/mínima de las dos
+    cubos = {}
     for t in tiempos:
         f = fecha(t)
         o = conv(por_t[t])
         if f.astimezone(TZ).date() == hoy and o.get("rain") is not None:
             lluvia += o["rain"]
-        if o.get("temp") is not None:
-            tmx[f] = o["temp"]; tmn[f] = o["temp"]
-        if f.minute == 0:
-            horas[f.isoformat()] = {"t": f.isoformat(), "temp": o.get("temp"), "tmax": None, "tmin": None, "rain": o.get("rain"),
-                                    "hum": o.get("hum"), "wind": o.get("wind"), "gust": o.get("gust")}
-    for k, h in horas.items():
-        f = fecha(k)
-        prev = f - timedelta(hours=1)  # la hora que acaba en f
-        vals = [v for kk, v in tmx.items() if prev < kk <= f]
-        if vals:
-            h["tmax"] = max(vals); h["tmin"] = min(tmn[kk] for kk in tmn if prev < kk <= f)
+        cubos.setdefault(f.replace(minute=0, second=0), []).append((f, o))
+    for hk, lst in cubos.items():
+        lst.sort(key=lambda x: x[0])
+        temps = [o["temp"] for _, o in lst if o.get("temp") is not None]
+        rains = [o["rain"] for _, o in lst if o.get("rain") is not None]
+        gusts = [o["gust"] for _, o in lst if o.get("gust") is not None]
+        primero = lst[0][1]
+        horas[hk.isoformat()] = {"t": hk.isoformat(), "temp": primero.get("temp"),
+                                 "tmax": max(temps) if temps else None, "tmin": min(temps) if temps else None,
+                                 "rain": round(sum(rains), 1) if rains else None, "hum": primero.get("hum"),
+                                 "wind": primero.get("wind"), "gust": max(gusts) if gusts else None,
+                                 "medias": len(lst)}
     lista = sorted(horas.values(), key=lambda h: h["t"])
     lista = [h for h in lista if ahora - fecha(h["t"]) < timedelta(hours=26)]
 
