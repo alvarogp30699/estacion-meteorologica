@@ -1933,7 +1933,7 @@
         else { r = h.precipitation[j] || 0; pts.push({ d: hd, r: r, rc: 'rgba(183,156,255,0.8)' }); rest += r; }
       }
       if (stOk && STN.rain_today != null) { meas = STN.rain_today; }
-      var src = hasSt ? 'azul = medido en ' + esc(STN.station) : 'azul = modelo';
+      var src = hasSt ? 'azul = medido en ' + esc(STN.station) + ' · azul claro = modelo (la estación aún no ha publicado esa hora)' : 'azul = modelo';
       var body = '<div class="al-k">Hoy, hora a hora</div>' +
         buildChart(pts, { h: 170, every: 2, bKey: false, rMin: 1, nowIdx: nowI, shade: false }) +
         '<div class="ch-sub">' + src + ' · violeta = previsto</div>' +
