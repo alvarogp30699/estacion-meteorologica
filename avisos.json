@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-17T22:45:36+00:00",
+ "updated": "2026-12-17T23:00:38+00:00",
  "zone": "Costa - Litoral sur de Tarragona",
  "alerts": [
   {
@@ -11,6 +11,26 @@
    "headline": "Aviso de costeros de nivel amarillo. Costa - Litoral sur de Tarragona",
    "onset": "2026-12-19T10:00:00+01:00",
    "expires": "2026-12-19T19:59:59+01:00"
+  },
+  {
+   "level": "amarillo",
+   "event": "Viento",
+   "detail": "Rachas máximas: 80 km/h",
+   "description": "Rachas máximas: 80 km/h. Viento del noroeste.",
+   "instruction": "Esté atento. Manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños moderados a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
+   "headline": "Aviso de vientos de nivel amarillo. Prelitoral sur de Tarragona",
+   "onset": "2026-12-20T10:00:00+01:00",
+   "expires": "2026-12-20T23:59:59+01:00"
+  },
+  {
+   "level": "naranja",
+   "event": "Fenómenos costeros",
+   "detail": "Viento del noroeste de 60 a 70 km/h (fuerza 8) y, mar adentro, olas de 2 a 3 m",
+   "description": "Viento del noroeste de 60 a 70 km/h (fuerza 8) y, mar adentro, olas de 2 a 3 m.",
+   "instruction": "Esté preparado. Tome precauciones y manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños graves a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
+   "headline": "Aviso de costeros de nivel naranja. Costa - Litoral sur de Tarragona",
+   "onset": "2026-12-20T12:00:00+01:00",
+   "expires": "2026-12-20T23:59:59+01:00"
   }
  ]
 }
