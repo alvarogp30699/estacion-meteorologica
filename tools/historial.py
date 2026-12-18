@@ -112,6 +112,15 @@ def main():
             time.sleep(2)
         H["climaAt"] = ahora.replace(microsecond=0).isoformat()
 
+    # 4) días sin lluvia registrada en AEMET (la estación a veces no la publica): se usa la de Meteocat
+    try:
+        xd = json.load(open("xema.json", encoding="utf-8")).get("days") or {}
+        for dkey, v in H["days"].items():
+            if v.get("rain") is None and xd.get(dkey) is not None:
+                v["rain"] = xd[dkey]; v["rain_src"] = "Meteocat"
+    except Exception as e:
+        print("Sin lluvia de Meteocat:", e)
+
     H["days"] = dict(sorted(H["days"].items()))
     H["updated"] = ahora.replace(microsecond=0).isoformat()
     with open(OUT, "w", encoding="utf-8") as f:

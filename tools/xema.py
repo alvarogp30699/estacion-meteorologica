@@ -92,6 +92,53 @@ def fecha(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
+def leer_dias():
+    try:
+        return json.load(open(OUT, encoding="utf-8")).get("days") or {}
+    except Exception:
+        return {}
+
+
+DIAS_NUEVOS = {}
+
+
+def rellenar_dias(st, vm, est, ahora):
+    """Lluvia de los días recientes que la estación de AEMET dejó sin dato (máx. 4 consultas por vez)."""
+    try:
+        hist = json.load(open("historial.json", encoding="utf-8")).get("days") or {}
+    except Exception:
+        return
+    hoy = ahora.astimezone(TZ).date()
+    ya = leer_dias()
+    cod_ppt = [k for k, v in vm.items() if v == "rain"]
+    if not cod_ppt or est.get("xema", 0) > MAXMES - 60:
+        return
+    hechos = 0
+    for i in range(10, 0, -1):
+        dia = hoy - timedelta(days=i)
+        k = dia.isoformat()
+        if k in ya or k in DIAS_NUEVOS or (hist.get(k) or {}).get("rain") is not None or hechos >= 4:
+            continue
+        total, vistos = 0.0, 0
+        for f in sorted({dia, dia + timedelta(days=1)}):  # el día local cae entre dos días UTC
+            try:
+                datos = pedir("/estacions/mesurades/%s/%04d/%02d/%02d" % (st["codi"], f.year, f.month, f.day), est)
+            except Exception as e:
+                print("Relleno", k, "falló:", e)
+                continue
+            for e2 in datos if isinstance(datos, list) else [datos]:
+                for v in e2.get("variables") or []:
+                    if int(v.get("codi", -1)) not in cod_ppt:
+                        continue
+                    for l in v.get("lectures") or []:
+                        if l.get("valor") is not None and fecha(l["data"]).astimezone(TZ).date() == dia:
+                            total += l["valor"]; vistos += 1
+        hechos += 1
+        if vistos:
+            DIAS_NUEVOS[k] = round(total, 1)
+            print("Relleno de lluvia", k, DIAS_NUEVOS[k], "mm")
+
+
 def main():
     if not CLAVE and len(sys.argv) < 2:
         print("Sin METEOCAT_API_KEY: se omite la XEMA")
@@ -109,6 +156,7 @@ def main():
         else:
             st = elegir_estacion(est)
             vm = variables(est)
+            rellenar_dias(st, vm, est, ahora)
             d = ahora
             datos = pedir("/estacions/mesurades/%s/%04d/%02d/%02d" % (st["codi"], d.year, d.month, d.day), est)
             est["ultima_xema"] = ahora.replace(microsecond=0).isoformat()
@@ -176,7 +224,11 @@ def main():
 
     u = conv(por_t[tiempos[-1]])
     corto = st["nom"].split(" - ")[0].strip() or st["nom"]
-    res = {"station": corto, "station_full": st["nom"], "id": st["codi"], "source": "Meteocat (XEMA)", "km": st.get("km"),
+    dias = leer_dias()
+    dias.update(DIAS_NUEVOS)
+    dias[hoy.isoformat()] = round(lluvia, 1)
+    dias = dict(sorted(dias.items())[-60:])
+    res = {"station": corto, "days": dias, "station_full": st["nom"], "id": st["codi"], "source": "Meteocat (XEMA)", "km": st.get("km"),
            "hours": lista, "time": fecha(tiempos[-1]).isoformat(),
            "temp": u.get("temp"), "hum": u.get("hum"), "wind": u.get("wind"), "gust": u.get("gust"), "dir": u.get("dir"),
            "pressure": u.get("pres"), "rain_1h": None, "rain_today": round(lluvia, 1),
