@@ -114,6 +114,10 @@ def main():
         except Exception:
             hay_aemet = False
         cada = timedelta(hours=2 if hay_aemet else 8)
+        # reparte lo que queda del mes para no quedarse sin consultas antes de que acabe
+        fin_mes = (ahora.replace(day=28) + timedelta(days=4)).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        quedan = max(1, PRED_MAX_MES - est.get("pred", 0))
+        cada = max(cada, (fin_mes - ahora) / quedan)
         ult = est.get("ultima_pred")
         if ult and ahora - datetime.fromisoformat(ult) < cada - timedelta(minutes=5):
             print("Avisos de Meteocat consultados hace poco; se espera para no gastar consultas")
