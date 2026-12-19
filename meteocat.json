@@ -1,5 +1,28 @@
 {
- "updated": "2026-12-18T08:45:50+00:00",
+ "updated": "2026-12-19T00:30:49+00:00",
  "zone": "Tarragonès",
- "alerts": []
+ "alerts": [
+  {
+   "level": "amarillo",
+   "event": "Viento",
+   "detail": "Racha máxima > 72 km/h (20 m/s)",
+   "description": "El vent bufarà de component oest.\nDurant la tarda i vespre es preveuen ratxes fortes o molt fortes de vent, però només durant un període curt de temps.",
+   "onset": "2026-12-19T12:00:00+01:00",
+   "expires": "2026-12-19T18:00:00+01:00",
+   "source": "Meteocat",
+   "headline": "",
+   "instruction": ""
+  },
+  {
+   "level": "amarillo",
+   "event": "Viento",
+   "detail": "Racha máxima > 72 km/h (20 m/s)",
+   "description": "El vent bufarà de component oest.",
+   "onset": "2026-12-20T12:00:00+01:00",
+   "expires": "2026-12-21T00:00:00+01:00",
+   "source": "Meteocat",
+   "headline": "",
+   "instruction": ""
+  }
+ ]
 }
