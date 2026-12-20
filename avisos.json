@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-20T10:15:41+00:00",
+ "updated": "2026-12-20T10:45:43+00:00",
  "zone": "Prelitoral sur de Tarragona",
  "alerts": [
   {
@@ -28,9 +28,9 @@
    "detail": "Rachas máximas: 100 km/h",
    "description": "Rachas máximas: 100 km/h. Viento del oeste y noroeste. Se podrán dar rachas huracanadas localmente.",
    "instruction": "Esté preparado. Tome precauciones y manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños graves a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
-   "headline": "Aviso de vientos de nivel naranja. Prelitoral sur de Tarragona",
+   "headline": "Aviso de vientos de nivel naranja. Litoral sur de Tarragona",
    "onset": "2026-12-20T12:00:00+01:00",
-   "expires": "2026-12-20T23:59:59+01:00"
+   "expires": "2026-12-21T05:59:59+01:00"
   },
   {
    "level": "amarillo",
@@ -41,16 +41,6 @@
    "headline": "Aviso de costeros de nivel amarillo. Costa - Litoral sur de Tarragona",
    "onset": "2026-12-21T00:00:00+01:00",
    "expires": "2026-12-21T17:59:59+01:00"
-  },
-  {
-   "level": "naranja",
-   "event": "Viento",
-   "detail": "Rachas máximas: 100 km/h",
-   "description": "Rachas máximas: 100 km/h. Viento del noroeste. Localmente puede haber rachas huracanadas.",
-   "instruction": "Esté preparado. Tome precauciones y manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños graves a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
-   "headline": "Aviso de vientos de nivel naranja. Litoral sur de Tarragona",
-   "onset": "2026-12-21T00:00:00+01:00",
-   "expires": "2026-12-21T05:59:59+01:00"
   },
   {
    "level": "amarillo",
