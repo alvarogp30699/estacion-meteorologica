@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-22T17:00:43+00:00",
+ "updated": "2026-12-22T18:00:43+00:00",
  "zone": "Costa - Litoral sur de Tarragona",
  "alerts": [
   {
@@ -16,11 +16,11 @@
    "level": "amarillo",
    "event": "Viento",
    "detail": "Rachas máximas: 80 km/h",
-   "description": "Rachas máximas: 80 km/h. Viento del noroeste.",
+   "description": "Rachas máximas: 80 km/h. Viento del norte en el Pirineo, afectando principalmente a cotas altas, y viento del noroeste en Tarragona.",
    "instruction": "Esté atento. Manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños moderados a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
    "headline": "Aviso de vientos de nivel amarillo. Prelitoral sur de Tarragona",
-   "onset": "2026-12-22T10:00:00+01:00",
-   "expires": "2026-12-23T05:59:59+01:00"
+   "onset": "2026-12-22T18:00:00+01:00",
+   "expires": "2026-12-23T07:59:59+01:00"
   }
  ]
 }
