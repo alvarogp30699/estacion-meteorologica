@@ -154,6 +154,22 @@ def main():
             datos = json.load(open(sys.argv[1], encoding="utf-8"))
             st, vm = est["estacion"], {int(k): v for k, v in est["vars"].items()}
         else:
+            if not est.get("cerca"):
+                try:
+                    lista = pedir("/estacions/metadades?estat=ope&data=" + datetime.now(timezone.utc).strftime("%Y-%m-%dZ"), est)
+                    cerca = []
+                    for s2 in lista:
+                        c2 = s2.get("coordenades") or {}
+                        if c2.get("latitud") is None:
+                            continue
+                        dkm = km(LAT, LON, c2["latitud"], c2["longitud"])
+                        if dkm <= 30:
+                            cerca.append({"codi": s2["codi"], "nom": s2.get("nom"), "km": round(dkm, 1), "alt": s2.get("altitud"),
+                                          "lat": c2["latitud"], "lon": c2["longitud"]})
+                    est["cerca"] = sorted(cerca, key=lambda x: x["km"])
+                    print("Estaciones XEMA a menos de 30 km:", est["cerca"])
+                except Exception as e:
+                    print("No se pudo listar estaciones:", e)
             st = elegir_estacion(est)
             vm = variables(est)
             rellenar_dias(st, vm, est, ahora)
