@@ -1552,7 +1552,11 @@
   function freshObs(o) { return o && o.time && Date.now() - new Date(o.time).getTime() < 150 * 60000 && sameDay(new Date(o.time), now()); }
   function pickStation() {
     var prev = STN;
-    STN = freshObs(STN_X) ? STN_X : STN_A;
+    /* se usa Meteocat (más cerca) salvo que vaya bastante más atrasada que AEMET: por la mañana la
+       temperatura sube varios grados por hora y un dato de hace 2 h engaña */
+    var tx = STN_X && STN_X.time ? new Date(STN_X.time).getTime() + 30 * 60000 : 0; /* la XEMA marca el inicio del periodo */
+    var ta = freshObs(STN_A) ? new Date(STN_A.time).getTime() : 0;
+    STN = freshObs(STN_X) && (!ta || tx >= ta - 20 * 60000) ? STN_X : (ta ? STN_A : (freshObs(STN_X) ? STN_X : STN_A));
     if (W) { renderWeather(W); }
     updateStatus(); renderRecord();
     return prev;
