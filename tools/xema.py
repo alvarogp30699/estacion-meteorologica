@@ -231,7 +231,7 @@ def main():
     res = {"station": corto, "days": dias, "station_full": st["nom"], "id": st["codi"], "source": "Meteocat (XEMA)", "km": st.get("km"),
            "hours": lista, "time": fecha(tiempos[-1]).isoformat(),
            "temp": u.get("temp"), "hum": u.get("hum"), "wind": u.get("wind"), "gust": u.get("gust"), "dir": u.get("dir"),
-           "pressure": u.get("pres"), "rain_1h": None, "rain_today": round(lluvia, 1),
+           "pressure": u.get("pres"), "rain_1h": None, "rain_last30": u.get("rain"), "rain_today": round(lluvia, 1),
            "updated": ahora.replace(microsecond=0).isoformat()}
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=1)

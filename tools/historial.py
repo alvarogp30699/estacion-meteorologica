@@ -118,6 +118,8 @@ def main():
         for dkey, v in H["days"].items():
             # la lluvia de Meteocat (Tarragona) manda: el pluviómetro de Reus lleva semanas dando 0 o nada
             if xd.get(dkey) is not None:
+                if not v.get("rain_src"):
+                    v["rain_reus"] = v.get("rain")  # lo que dio Reus, para el control de calidad
                 v["rain"] = xd[dkey]; v["rain_src"] = "Meteocat"
     except Exception as e:
         print("Sin lluvia de Meteocat:", e)

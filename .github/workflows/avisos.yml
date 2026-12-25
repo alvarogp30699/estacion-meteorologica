@@ -59,6 +59,14 @@ jobs:
           ESTACION: "0016A"
           ESTACION_NOMBRE: "Reus aeropuerto"
         run: python3 tools/historial.py
+      - name: Temperatura del agua en la boya de Tarragona
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 tools/boya.py
+      - name: Acierto de la previsión
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 tools/verificacion.py
       - name: Récords oficiales de la estación (una vez a la semana)
         continue-on-error: true
         timeout-minutes: 3
@@ -83,7 +91,7 @@ jobs:
           # si solo cambia la hora de "updated", no se guarda (salvo una vez por hora, para que se vea que la tarea sigue viva)
           python3 - <<'PY'
           import json, subprocess, datetime
-          for f in ["avisos.json", "meteocat.json", "clima.json", "observacion.json", "xema.json", "historial.json", "extremos.json", "rayos.json"]:
+          for f in ["avisos.json", "meteocat.json", "clima.json", "observacion.json", "xema.json", "boya.json", "verificacion.json", "historial.json", "extremos.json", "rayos.json"]:
               try:
                   new = json.load(open(f))
                   old = json.loads(subprocess.run(["git", "show", "HEAD:" + f], capture_output=True, text=True, check=True).stdout)
@@ -105,7 +113,7 @@ jobs:
                   subprocess.run(["git", "checkout", "HEAD", "--", f])
                   print("Sin cambios:", f)
           PY
-          for f in avisos.json meteocat.json clima.json observacion.json xema.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
+          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json verificacion.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
           git config user.name "avisos-bot"
           git config user.email "avisos-bot@users.noreply.github.com"
