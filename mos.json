@@ -1,0 +1,101 @@
+{
+ "station": "Reus aeropuerto",
+ "trainedOn": "2026-12-25",
+ "n": 714,
+ "models": [
+  "ECMWF (europeo)",
+  "GFS (EE. UU.)",
+  "ICON (alemán)",
+  "Météo-France"
+ ],
+ "metrics": {
+  "max": {
+   "mae_mos": 0.79,
+   "mae_best": 1.52,
+   "best": "GFS (EE. UU.)",
+   "mae_mean": 1.69,
+   "mae_models": {
+    "ECMWF (europeo)": 2.02,
+    "GFS (EE. UU.)": 1.52,
+    "ICON (alemán)": 1.61,
+    "Météo-France": 1.82
+   },
+   "bias_mos": -0.12,
+   "test_days": 60
+  },
+  "min": {
+   "mae_mos": 0.9,
+   "mae_best": 1.15,
+   "best": "ICON (alemán)",
+   "mae_mean": 1.81,
+   "mae_models": {
+    "ECMWF (europeo)": 1.38,
+    "GFS (EE. UU.)": 4.58,
+    "ICON (alemán)": 1.15,
+    "Météo-France": 1.51
+   },
+   "bias_mos": -0.26,
+   "test_days": 60
+  }
+ },
+ "days": [
+  {
+   "date": "2026-12-25",
+   "max": 21.1,
+   "raw_max": 19.6,
+   "min": 5.4,
+   "raw_min": 8.3
+  },
+  {
+   "date": "2026-12-26",
+   "max": 19.8,
+   "raw_max": 18.0,
+   "min": 5.7,
+   "raw_min": 8.8
+  },
+  {
+   "date": "2026-12-27",
+   "max": 17.4,
+   "raw_max": 16.0,
+   "min": 4.4,
+   "raw_min": 6.8
+  },
+  {
+   "date": "2026-12-28",
+   "max": 17.5,
+   "raw_max": 16.0,
+   "min": 6.2,
+   "raw_min": 8.1
+  },
+  {
+   "date": "2026-12-29",
+   "max": 16.4,
+   "raw_max": 14.7,
+   "min": 4.6,
+   "raw_min": 7.4
+  },
+  {
+   "date": "2026-12-30",
+   "max": 16.3,
+   "raw_max": 14.8,
+   "min": 4.9,
+   "raw_min": 7.4
+  },
+  {
+   "date": "2026-12-31",
+   "max": 13.9,
+   "raw_max": 12.6,
+   "min": 6.6,
+   "raw_min": 7.8
+  },
+  {
+   "date": "2027-01-01",
+   "max": 15.0,
+   "raw_max": 13.6,
+   "min": 6.3,
+   "raw_min": 7.9
+  }
+ ],
+ "use": true,
+ "updated": "2026-12-25T11:02:15+00:00"
+}
