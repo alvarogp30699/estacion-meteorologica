@@ -1,6 +1,6 @@
 {
  "mes": "2026-12",
- "xema": 422,
+ "xema": 424,
  "pred": 86,
  "ultima_pred": "2026-12-25T12:15:46+00:00",
  "estacion": {
@@ -20,5 +20,87 @@
   "35": "rain",
   "50": "gust"
  },
- "ultima_xema": "2026-12-25T13:15:45+00:00"
+ "ultima_xema": "2026-12-25T14:31:01+00:00",
+ "cerca": [
+  {
+   "codi": "XE",
+   "nom": "Tarragona - Complex Educatiu",
+   "km": 5.9,
+   "alt": 6,
+   "lat": 41.10392,
+   "lon": 1.201
+  },
+  {
+   "codi": "U6",
+   "nom": "Vinyols i els Arcs - Cambrils",
+   "km": 6.3,
+   "alt": 30,
+   "lat": 41.08015,
+   "lon": 1.06661
+  },
+  {
+   "codi": "VQ",
+   "nom": "Constantí",
+   "km": 10.8,
+   "alt": 113,
+   "lat": 41.1713,
+   "lon": 1.16774
+  },
+  {
+   "codi": "YL",
+   "nom": "Riudecanyes",
+   "km": 15.3,
+   "alt": 171,
+   "lat": 41.12267,
+   "lon": 0.96958
+  },
+  {
+   "codi": "YF",
+   "nom": "Miami Platja",
+   "km": 18.4,
+   "alt": 43,
+   "lat": 41.02066,
+   "lon": 0.9345
+  },
+  {
+   "codi": "VY",
+   "nom": "Nulles",
+   "km": 23.4,
+   "alt": 239,
+   "lat": 41.25095,
+   "lon": 1.29863
+  },
+  {
+   "codi": "DK",
+   "nom": "Torredembarra",
+   "km": 24.5,
+   "alt": 2,
+   "lat": 41.14675,
+   "lon": 1.41843
+  },
+  {
+   "codi": "MR",
+   "nom": "Pantà de Siurana",
+   "km": 27.4,
+   "alt": 503,
+   "lat": 41.2508,
+   "lon": 0.91063
+  },
+  {
+   "codi": "X1",
+   "nom": "Falset",
+   "km": 28.3,
+   "alt": 358,
+   "lat": 41.15374,
+   "lon": 0.81952
+  },
+  {
+   "codi": "XR",
+   "nom": "Prades",
+   "km": 29.7,
+   "alt": 927,
+   "lat": 41.31481,
+   "lon": 0.98161
+  }
+ ]
 }
