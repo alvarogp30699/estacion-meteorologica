@@ -150,16 +150,16 @@ def main():
     obs = {d: v for d, v in H["days"].items()
            if v.get("tmax") is not None and v.get("tmin") is not None and (v.get("src") == "aemet" or (v.get("n") or 0) >= 22)}
     estacion, archivo = H.get("station"), "aemet"
-    # cuando haya medio año de máximas y mínimas de Meteocat (más cerca de casa), se aprende con esa estación
+    reus = obs
+    # máximas y mínimas de Meteocat (Tarragona, más cerca de casa): cuando haya bastantes, cada noche se
+    # prueba aprender con Reus o con Tarragona y se queda la que mejor acierte lo medido en Tarragona
+    td = {}
     try:
         X = json.load(open("xema.json", encoding="utf-8"))
         td = {d: v for d, v in (X.get("tdays") or {}).items() if d < loc.date().isoformat() and v.get("tmax") is not None}
-        if len(td) >= 180:
-            obs, estacion, archivo = td, X.get("station"), "meteocat"
-            print("IA: se entrena con Meteocat", estacion, "(", len(td), "días )")
-        else:
-            print("IA: Meteocat tiene", len(td), "días; hacen falta 180 para cambiar de estación")
+        print("IA: Meteocat tiene", len(td), "días de máx/mín")
     except Exception as e:
+        X = {}
         print("Sin días de Meteocat:", e)
 
     # 1) lo que preveían los modelos el día antes, desde que hay archivo (por tramos de ~4 meses)
@@ -187,10 +187,52 @@ def main():
     res = {"station": estacion, "trainedOn": loc.date().isoformat(), "n": len(dias),
            "models": [NOMBRE[m] for m in MODELOS], "metrics": {}, "days": []}
     modelos_finales = {}
+
+    def filas_de(o, lista, que):
+        fs = [(d, rasgos(d, prevision[d], que), o[d]["t" + que]) for d in lista if d in prevision and d in o]
+        return [f for f in fs if f[1] is not None]
+
+    def evaluar(f, pru):
+        real = [r[2] for r in pru]
+        return mae([f(r[1]) for r in pru], real)
+
+    # ¿con qué estación se aprende? (solo se compara cuando Tarragona tiene al menos 60 días)
+    dias_t = sorted(d for d in td if d in prevision)
+    opciones = {"Reus": (reus, H.get("station"), "aemet")}
+    if len(dias_t) >= 60:
+        nt = min(PRUEBA, len(dias_t) // 3)
+        prueba_t, antes_t = dias_t[-nt:], dias_t[:-nt]
+        puntos = {}
+        for nombre, o in (("Reus", reus), ("Tarragona", td)):
+            if nombre == "Tarragona" and len(antes_t) < 90:
+                continue
+            ent_d = [d for d in sorted(o) if d < prueba_t[0]]
+            err = 0
+            for que in ("max", "min"):
+                ent = filas_de(o, ent_d, que)
+                if len(ent) < 60:
+                    err = None
+                    break
+                err += evaluar(ajustar([r[1] for r in ent], [r[2] for r in ent]), filas_de(td, prueba_t, que))
+            if err is not None:
+                puntos[nombre] = round(err / 2, 2)
+        print("IA: error medio en Tarragona (últimos", nt, "días) aprendiendo con:", puntos)
+        res["compare"] = {"test_days": nt, "error": puntos}
+        if "Tarragona" in puntos and puntos["Tarragona"] < puntos.get("Reus", 99):
+            opciones = {"Tarragona": (td, X.get("station"), "meteocat")}
+    _, (obs, estacion, archivo) = list(opciones.items())[0]
+    res["station"] = estacion
+    dias = sorted(d for d in prevision if d in obs)
+    res["n"] = len(dias)
+    # objetivo de la prueba final: lo medido en Tarragona si hay suficiente, si no la propia estación
     for que in ("max", "min"):
-        filas = [(d, rasgos(d, prevision[d], que), obs[d]["t" + que]) for d in dias]
-        filas = [f for f in filas if f[1] is not None]
-        ent, pru = filas[:-PRUEBA], filas[-PRUEBA:]
+        filas = filas_de(obs, dias, que)
+        if len(dias_t) >= 60:
+            nt = min(PRUEBA, len(dias_t) // 3)
+            pru = filas_de(td, dias_t[-nt:], que)
+            ent = [r for r in filas if r[0] < dias_t[-nt]]
+        else:
+            ent, pru = filas[:-PRUEBA], filas[-PRUEBA:]
         f = ajustar([r[1] for r in ent], [r[2] for r in ent])
         real = [r[2] for r in pru]
         mos = [f(r[1]) for r in pru]

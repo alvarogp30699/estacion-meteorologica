@@ -558,6 +558,13 @@
     if (!hy.temp && !hy.wind) { out += '<li>Por horas: aprendiendo (' + Math.round((hy.pairs || 0) / 24) + ' de ' + Math.round((hy.need || 720) / 24) + ' días de datos)</li>'; }
     return out;
   }
+  function compareHtml() {
+    var c = MOS && MOS.compare, e = c && c.error;
+    if (!e) { return '<li class="dim">Cada noche probará aprender con Reus o con Tarragona en cuanto haya 60 días de Tarragona, y usará la que más acierte</li>'; }
+    var t = [];
+    for (var k in e) { if (e.hasOwnProperty(k)) { t.push(k + ' ±' + fmtNum(e[k], 1) + '°'); } }
+    return '<li>Comparación en Tarragona (últimos ' + c.test_days + ' días), aprendiendo con: ' + t.join(' · ') + ' → usa ' + esc(MOS.station) + '</li>';
+  }
   function mosHtml() {
     if (!isHome || !MOS || !MOS.metrics || !MOS.metrics.max) { return ''; }
     var mx = MOS.metrics.max, mn = MOS.metrics.min, live = VERIF && VERIF.stats && VERIF.stats.m0;
@@ -565,7 +572,7 @@
       '<li>Aprende de ' + MOS.n + ' días comparando lo que preveían 4 modelos con lo medido en ' + esc(MOS.station || 'la estación') + '; se reentrena cada noche</li>' +
       '<li>Prueba con los últimos ' + mx.test_days + ' días: error de la máxima ' + fmtNum(mx.mae_best, 1) + '° → <b>' + fmtNum(mx.mae_mos, 1) + '°</b>, de la mínima ' + fmtNum(mn.mae_best, 1) + '° → <b>' + fmtNum(mn.mae_mos, 1) + '°</b> (frente al mejor modelo solo)</li>' +
       (live && live.n >= 3 ? '<li>En uso real, últimos ' + live.n + ' días: ±' + fmtNum(live.mae_max, 1) + '° en la máxima y ±' + fmtNum(live.mae_min, 1) + '° en la mínima</li>' : '') +
-      (MOS.use ? '' : '<li>Ahora no mejora a los modelos, así que no se aplica</li>') + hourlyIaHtml() + '</ul>';
+      (MOS.use ? '' : '<li>Ahora no mejora a los modelos, así que no se aplica</li>') + hourlyIaHtml() + compareHtml() + '</ul>';
   }
   function verifHtml() {
     var st = VERIF && VERIF.stats && VERIF.stats.p0;
