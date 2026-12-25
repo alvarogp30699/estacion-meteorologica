@@ -279,6 +279,7 @@
     var idx = hourIndex(h, cur);
 
     $('temp').innerHTML = tempHtml(cur.temperature_2m);
+    setTempSource(null);
     $('bigicon').innerHTML = svgIcon(w.kind);
     $('cond').textContent = w.label;
     $('range').textContent = 'Sensación ' + Math.round(cur.apparent_temperature) + '° · Máx ' +
@@ -1566,12 +1567,29 @@
     var t = new Date(STN.time);
     return Date.now() - t.getTime() < cfg.obsMaxAgeMin * 60000 && sameDay(t, now());
   }
+  /* Debajo de la temperatura: de dónde sale y de cuándo es */
+  function setTempSource(o) {
+    var el = $('tsrc');
+    if (!el) { return; }
+    if (!o) {
+      el.className = 'tsrc est';
+      el.textContent = 'Estimado (modelo) · sin medición reciente';
+      return;
+    }
+    /* la XEMA marca el inicio del periodo de 30 min: el dato es del final */
+    var t = new Date(new Date(o.time).getTime() + (o.source && o.source.indexOf('Meteocat') >= 0 ? 30 * 60000 : 0));
+    var mins = Math.round((Date.now() - t.getTime()) / 60000);
+    el.className = 'tsrc' + (mins > 60 ? ' old' : '');
+    el.textContent = 'Medido en ' + String(o.station || 'la estación').replace(' aeropuerto', '') + ' · ' + hhmm(t) + (mins > 60 ? ' (hace ' + (mins < 120 ? mins + ' min' : Math.round(mins / 60) + ' h') + ')' : '');
+  }
+
   /* Sustituye lo que da el modelo por lo medido en la estación */
   function applyObsStation() {
     if (!obsFresh()) { return false; }
     var o = STN;
     if (o.temp != null) {
       $('temp').innerHTML = tempHtml(o.temp);
+      setTempSource(o);
       /* sensación: la del modelo corregida con la diferencia entre lo medido y lo previsto */
       var wc = W && W.current, dl = W && W.daily;
       if (wc && dl) {

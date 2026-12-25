@@ -803,3 +803,10 @@ html.standalone body:before { content: ''; position: fixed; z-index: 8000; left:
   padding-top: calc(env(safe-area-inset-top) + 10px); padding-bottom: calc(env(safe-area-inset-bottom) + 10px);
   padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 #daypanel .dp-box { max-height: 100%; }
+
+/* origen de la temperatura grande */
+.tsrc { font-size: 13px; letter-spacing: .02em; color: #8FA3C4; margin: -2px 0 4px; }
+.tsrc:before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3DDC84; margin-right: 6px; vertical-align: 1px; }
+.tsrc.old:before { background: #FFB86B; }
+.tsrc.est { color: #FFB86B; }
+.tsrc.est:before { background: #FFB86B; }
