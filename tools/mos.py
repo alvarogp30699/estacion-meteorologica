@@ -158,6 +158,19 @@ def main():
         X = json.load(open("xema.json", encoding="utf-8"))
         td = {d: v for d, v in (X.get("tdays") or {}).items() if d < loc.date().isoformat() and v.get("tmax") is not None}
         print("IA: Meteocat tiene", len(td), "días de máx/mín")
+        # Salou queda entre Tarragona y Cambrils: si hay días de las dos, se usa la media como «Salou»
+        try:
+            O = json.load(open(os.path.join("datos", "meteocat_otras.json"), encoding="utf-8"))
+            cam = (O.get("U6") or {}).get("tdays") or {}
+            comunes = [d for d in td if d in cam]
+            if len(comunes) >= 60:
+                td = {d: {"tmax": round((td[d]["tmax"] + cam[d]["tmax"]) / 2, 1), "tmin": round((td[d]["tmin"] + cam[d]["tmin"]) / 2, 1)} for d in comunes}
+                X = dict(X, station="Salou (media de Tarragona y Cambrils)")
+                print("IA: se usa la media de Tarragona y Cambrils (", len(td), "días )")
+            else:
+                print("IA: Cambrils tiene", len(cam), "días en común con Tarragona; hacen falta 60 para usar la media")
+        except Exception as e2:
+            print("Sin Cambrils:", e2)
     except Exception as e:
         X = {}
         print("Sin días de Meteocat:", e)
@@ -203,8 +216,9 @@ def main():
         nt = min(PRUEBA, len(dias_t) // 3)
         prueba_t, antes_t = dias_t[-nt:], dias_t[:-nt]
         puntos = {}
-        for nombre, o in (("Reus", reus), ("Tarragona", td)):
-            if nombre == "Tarragona" and len(antes_t) < 90:
+        cerca = "Salou" if "media" in str(X.get("station")) else "Tarragona"
+        for nombre, o in (("Reus", reus), (cerca, td)):
+            if nombre != "Reus" and len(antes_t) < 90:
                 continue
             ent_d = [d for d in sorted(o) if d < prueba_t[0]]
             err = 0
@@ -217,9 +231,9 @@ def main():
             if err is not None:
                 puntos[nombre] = round(err / 2, 2)
         print("IA: error medio en Tarragona (últimos", nt, "días) aprendiendo con:", puntos)
-        res["compare"] = {"test_days": nt, "error": puntos}
-        if "Tarragona" in puntos and puntos["Tarragona"] < puntos.get("Reus", 99):
-            opciones = {"Tarragona": (td, X.get("station"), "meteocat")}
+        res["compare"] = {"test_days": nt, "error": puntos, "target": X.get("station")}
+        if cerca in puntos and puntos[cerca] < puntos.get("Reus", 99):
+            opciones = {cerca: (td, X.get("station"), "meteocat")}
     _, (obs, estacion, archivo) = list(opciones.items())[0]
     res["station"] = estacion
     dias = sorted(d for d in prevision if d in obs)

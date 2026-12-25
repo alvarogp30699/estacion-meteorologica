@@ -100,6 +100,54 @@ def leer_dias():
 
 
 DIAS_NUEVOS = {}
+SECUNDARIAS = [c.strip() for c in os.environ.get("XEMA_SECUNDARIAS", "U6").split(",") if c.strip()]  # U6: Vinyols i els Arcs - Cambrils
+OTRAS = os.path.join("datos", "meteocat_otras.json")
+
+
+def secundarias(vm, est, ahora):
+    """Una vez al día, el día anterior completo de las otras estaciones cercanas (máx/mín y lluvia).
+    Sirve para estimar lo que pasa en Salou (entre Tarragona y Cambrils) y entrenar la IA con eso."""
+    loc = ahora.astimezone(TZ)
+    ayer = loc.date() - timedelta(days=1)
+    if loc.hour < 2 or est.get("ultima_sec") == loc.date().isoformat() or est.get("xema", 0) > MAXMES - 40:
+        return
+    try:
+        O = json.load(open(OTRAS, encoding="utf-8"))
+    except Exception:
+        O = {}
+    inv = {v: k for k, v in vm.items()}
+    cerca = {c["codi"]: c for c in est.get("cerca") or []}
+    for cod in SECUNDARIAS:
+        e = O.setdefault(cod, {"nom": (cerca.get(cod) or {}).get("nom", cod), "km": (cerca.get(cod) or {}).get("km"), "tdays": {}})
+        if ayer.isoformat() in e["tdays"]:
+            continue
+        temps, lluvia = [], 0.0
+        for f in sorted({ayer, ayer + timedelta(days=1)}):
+            if f > loc.date():
+                continue
+            try:
+                datos = pedir("/estacions/mesurades/%s/%04d/%02d/%02d" % (cod, f.year, f.month, f.day), est)
+            except Exception as ex:
+                print("Secundaria", cod, f, "falló:", ex)
+                continue
+            for e2 in datos if isinstance(datos, list) else [datos]:
+                for v in e2.get("variables") or []:
+                    campo = vm.get(int(v.get("codi", -1)))
+                    for l in v.get("lectures") or []:
+                        if l.get("valor") is None or l.get("estat") in ("N", "T") or fecha(l["data"]).astimezone(TZ).date() != ayer:
+                            continue
+                        if campo == "temp":
+                            temps.append(l["valor"])
+                        elif campo == "rain":
+                            lluvia += l["valor"]
+        if len(temps) >= 40:  # al menos 20 h de las 24
+            e["tdays"][ayer.isoformat()] = {"tmax": max(temps), "tmin": min(temps), "rain": round(lluvia, 1)}
+            print("Secundaria", e["nom"], ayer, e["tdays"][ayer.isoformat()])
+        e["tdays"] = dict(sorted(e["tdays"].items())[-800:])
+    est["ultima_sec"] = loc.date().isoformat()
+    os.makedirs("datos", exist_ok=True)
+    with open(OTRAS, "w", encoding="utf-8") as fo:
+        json.dump(O, fo, ensure_ascii=False, separators=(",", ":"))
 
 
 def rellenar_dias(st, vm, est, ahora):
@@ -173,6 +221,7 @@ def main():
             st = elegir_estacion(est)
             vm = variables(est)
             rellenar_dias(st, vm, est, ahora)
+            secundarias(vm, est, ahora)
             d = ahora
             datos = pedir("/estacions/mesurades/%s/%04d/%02d/%02d" % (st["codi"], d.year, d.month, d.day), est)
             est["ultima_xema"] = ahora.replace(microsecond=0).isoformat()

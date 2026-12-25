@@ -563,7 +563,7 @@
     if (!e) { return '<li class="dim">Cada noche probará aprender con Reus o con Tarragona en cuanto haya 60 días de Tarragona, y usará la que más acierte</li>'; }
     var t = [];
     for (var k in e) { if (e.hasOwnProperty(k)) { t.push(k + ' ±' + fmtNum(e[k], 1) + '°'); } }
-    return '<li>Comparación en Tarragona (últimos ' + c.test_days + ' días), aprendiendo con: ' + t.join(' · ') + ' → usa ' + esc(MOS.station) + '</li>';
+    return '<li>Comparación en ' + esc(c.target || 'Tarragona') + ' (últimos ' + c.test_days + ' días), aprendiendo con: ' + t.join(' · ') + ' → usa ' + esc(MOS.station) + '</li>';
   }
   function mosHtml() {
     if (!isHome || !MOS || !MOS.metrics || !MOS.metrics.max) { return ''; }
