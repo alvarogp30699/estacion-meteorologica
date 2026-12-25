@@ -34,6 +34,16 @@ def main():
             print("Previsión guardada:", D[hoy.isoformat()].get("p0"))
         except Exception as e:
             print("No se pudo guardar la previsión:", e)
+    # 1b) la previsión corregida (MOS) de hoy y mañana, para medir si de verdad mejora
+    try:
+        M = json.load(open("mos.json", encoding="utf-8"))
+        if M.get("trainedOn") == hoy.isoformat():
+            for fila in M.get("days", []):
+                lead = "m0" if fila["date"] == hoy.isoformat() else ("m1" if fila["date"] == (hoy + timedelta(days=1)).isoformat() else None)
+                if lead and lead not in D.get(fila["date"], {}) and fila.get("max") is not None:
+                    D.setdefault(fila["date"], {})[lead] = {"max": fila["max"], "min": fila.get("min")}
+    except Exception as e:
+        print("Sin MOS:", e)
     # 2) lo medido, para los días ya terminados
     try:
         H = json.load(open("historial.json", encoding="utf-8"))
@@ -47,7 +57,7 @@ def main():
         print("Sin historial:", e)
     # 3) resumen de los últimos 30 días
     desde = (hoy - timedelta(days=30)).isoformat()
-    for lead in ("p0", "p1"):
+    for lead in ("p0", "p1", "m0", "m1"):
         em, en, bm, bn = [], [], [], []
         for k, v in D.items():
             if k >= desde and lead in v and "real" in v:
