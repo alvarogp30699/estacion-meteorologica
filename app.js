@@ -1695,10 +1695,18 @@
     if (obsFresh() && STN.hours && STN.hours.length > 3) {
       /* lo medido en la estación (AEMET solo da unas 12 h) y, para completar las 24 h, el modelo en las horas más antiguas */
       src = 'Medido en ' + STN.station;
-      var hm2 = W.hourly, ix = hourIndex(hm2, W.current), first = new Date(STN.hours[0].t).getTime(), filled = 0;
+      var hm2 = W.hourly, ix = hourIndex(hm2, W.current), first = new Date(STN.hours[0].t).getTime(), filled = 0, fromH = 0;
+      /* horas guardadas en el historial de la misma estación (guarda 4 días) */
+      var hh = {};
+      if (HIST && HIST.hours && (!HIST.id || !STN.id || HIST.id === STN.id)) {
+        for (var hk in HIST.hours) { if (HIST.hours.hasOwnProperty(hk)) { hh[new Date(hk).getTime()] = HIST.hours[hk]; } }
+      }
       for (var k0 = Math.max(0, ix - 24); k0 <= ix; k0++) {
-        var md = parseLocal(hm2.time[k0]);
-        if (md.getTime() < first - 1800000) { pts.push({ d: md, t: hm2.temperature_2m[k0], r: hm2.precipitation[k0] || 0, m: true }); filled++; }
+        var md = parseLocal(hm2.time[k0]), hv = hh[md.getTime()];
+        if (md.getTime() < first - 1800000) {
+          if (hv && hv.temp != null) { pts.push({ d: md, t: hv.temp, r: hv.rain || 0 }); fromH++; }
+          else { pts.push({ d: md, t: hm2.temperature_2m[k0], r: hm2.precipitation[k0] || 0, m: true }); filled++; }
+        }
       }
       for (var i = 0; i < STN.hours.length; i++) { var o = STN.hours[i]; pts.push({ d: new Date(o.t), t: o.temp, r: o.rain || 0 }); }
       if (filled) { src += ' · las primeras ' + filled + ' h, del modelo'; }

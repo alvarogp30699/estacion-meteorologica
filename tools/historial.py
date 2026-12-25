@@ -116,7 +116,8 @@ def main():
     try:
         xd = json.load(open("xema.json", encoding="utf-8")).get("days") or {}
         for dkey, v in H["days"].items():
-            if v.get("rain") is None and xd.get(dkey) is not None:
+            # la lluvia de Meteocat (Tarragona) manda: el pluviómetro de Reus lleva semanas dando 0 o nada
+            if xd.get(dkey) is not None:
                 v["rain"] = xd[dkey]; v["rain_src"] = "Meteocat"
     except Exception as e:
         print("Sin lluvia de Meteocat:", e)
