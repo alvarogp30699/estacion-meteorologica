@@ -1,6 +1,6 @@
 {
  "station": "Reus aeropuerto",
- "trainedOn": "2026-12-24",
+ "trainedOn": "2026-12-25",
  "n": 714,
  "models": [
   "ECMWF (europeo)",
@@ -48,10 +48,10 @@
   },
   {
    "date": "2026-12-26",
-   "max": 19.8,
-   "raw_max": 18.0,
-   "min": 5.7,
-   "raw_min": 8.8
+   "max": 19.6,
+   "raw_max": 17.9,
+   "min": 5.6,
+   "raw_min": 8.7
   },
   {
    "date": "2026-12-27",
@@ -97,5 +97,9 @@
   }
  ],
  "use": true,
- "updated": "2026-12-25T11:02:15+00:00"
+ "hourly": {
+  "pairs": 83,
+  "need": 720
+ },
+ "updated": "2026-12-25T11:15:03+00:00"
 }
