@@ -252,6 +252,9 @@
     for (i = 0; i < h.time.length; i++) { var k = String(h.time[i]).slice(0, 10); (ix[k] = ix[k] || []).push(i); }
     for (var day in ix) {
       if (!ix.hasOwnProperty(day) || !by[day] || by[day].max == null || by[day].min == null) { continue; }
+      /* hoy, si se está midiendo en otra estación distinta a la que aprendió la IA, manda el ajuste con lo
+         medido (mezclar las dos daba máximas imposibles: la forma de Reus más la diferencia con Tarragona) */
+      if (day === dkey(now()) && obsFresh() && MOS.station && STN.station && STN.station !== MOS.station) { continue; }
       var hs = ix[day], lo = 99, hi = -99, j;
       for (j = 0; j < hs.length; j++) { lo = Math.min(lo, raw[hs[j]]); hi = Math.max(hi, raw[hs[j]]); }
       if (hs.length < 20 || hi - lo < 0.5) { continue; }
@@ -1936,11 +1939,14 @@
       for (var k0 = Math.max(0, ix - 24); k0 <= ix; k0++) {
         var md = parseLocal(hm2.time[k0]), hv = hh[md.getTime()];
         if (md.getTime() < first - 1800000) {
-          if (hv && hv.temp != null) { pts.push({ d: md, t: hv.temp, r: hv.rain || 0 }); fromH++; }
+          if (hv && hv.temp != null) { pts.push({ d: md, t: hv.temp, mx: hv.tmax, mn: hv.tmin, r: hv.rain || 0 }); fromH++; }
           else { pts.push({ d: md, t: hm2.temperature_2m[k0], r: hm2.precipitation[k0] || 0, m: true }); filled++; }
         }
       }
-      for (var i = 0; i < STN.hours.length; i++) { var o = STN.hours[i]; pts.push({ d: new Date(o.t), t: o.temp, r: o.rain || 0 }); }
+      for (var i = 0; i < STN.hours.length; i++) { var o = STN.hours[i]; pts.push({ d: new Date(o.t), t: o.temp, mx: o.tmax, mn: o.tmin, r: o.rain || 0 }); }
+      /* último dato medido (si es más reciente que la última hora en punto) */
+      var oe = obsEnd(STN);
+      if (STN.temp != null && pts.length && oe - pts[pts.length - 1].d > 20 * 60000) { pts.push({ d: oe, t: STN.temp, r: 0 }); }
       if (filled) { src += ' · las primeras ' + filled + ' h, del modelo'; }
     } else {
       src = 'Modelo de Open-Meteo (no hay datos medidos)';
@@ -1972,10 +1978,15 @@
     svg += '<polyline points="' + line.join(' ') + '" fill="none" stroke="#FFB86B" stroke-width="2.5" stroke-linejoin="round"/>';
     for (i = 0; i < line.length; i++) { var c = line[i].split(','); svg += pts[i] && pts[i].m ? '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="2.6" fill="#0F1728" stroke="#FFB86B" stroke-width="1.3"/>' : '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="2.6" fill="#FFB86B"/>'; }
     function anchor(i) { return i < n * 0.08 ? 'start' : (i > n * 0.92 ? 'end' : 'middle'); }
-    svg += '<text x="' + X(imx).toFixed(1) + '" y="' + (Y(pts[imx].t) - 8).toFixed(1) + '" fill="#FFB86B" font-size="13" font-weight="600" text-anchor="' + anchor(imx) + '">máx ' + fmtNum(pts[imx].t, 1) + '°</text>';
-    svg += '<text x="' + X(imn).toFixed(1) + '" y="' + (Y(pts[imn].t) + 18).toFixed(1) + '" fill="#8EC1FF" font-size="13" font-weight="600" text-anchor="' + anchor(imn) + '">mín ' + fmtNum(pts[imn].t, 1) + '°</text>';
+    var vMx = pts[imx].t, vMn = pts[imn].t;
+    for (i = 0; i < n; i++) {
+      if (pts[i].mx != null && pts[i].mx > vMx) { vMx = pts[i].mx; imx = i; }
+      if (pts[i].mn != null && pts[i].mn < vMn) { vMn = pts[i].mn; imn = i; }
+    }
+    svg += '<text x="' + X(imx).toFixed(1) + '" y="' + (Y(pts[imx].t) - 8).toFixed(1) + '" fill="#FFB86B" font-size="13" font-weight="600" text-anchor="' + anchor(imx) + '">máx ' + fmtNum(vMx, 1) + '°</text>';
+    svg += '<text x="' + X(imn).toFixed(1) + '" y="' + (Y(pts[imn].t) + 18).toFixed(1) + '" fill="#8EC1FF" font-size="13" font-weight="600" text-anchor="' + anchor(imn) + '">mín ' + fmtNum(vMn, 1) + '°</text>';
     var html = '<div class="dp-box"><div class="dp-head">' + svgIcon(wmo(W.current.weather_code, W.current.is_day).kind) +
-      '<div class="dp-t"><div class="dp-n">Últimas 24 horas · ' + esc(src) + '</div><div class="dp-c">Temperatura <b>' + fmtNum(pts[imn].t, 1) + '° – ' + fmtNum(pts[imx].t, 1) + '°</b> · Lluvia <b>' + mmTxt(rsum) + ' mm</b></div></div>' +
+      '<div class="dp-t"><div class="dp-n">Últimas 24 horas · ' + esc(src) + '</div><div class="dp-c">Temperatura <b>' + fmtNum(vMn, 1) + '° – ' + fmtNum(vMx, 1) + '°</b> · Lluvia <b>' + mmTxt(rsum) + ' mm</b></div></div>' +
       '<button type="button" class="dp-x" aria-label="Cerrar">×</button></div>' +
       '<svg class="hist" viewBox="0 0 ' + Wd + ' ' + Hd + '" preserveAspectRatio="none" aria-label="Gráfico de temperatura y lluvia de las últimas 24 horas">' + svg + '</svg>' +
       factsPanelHtml() + verifHtml() + histHtml() + recordsHtml() +
