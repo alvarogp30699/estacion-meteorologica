@@ -35,6 +35,35 @@ def horarias(base, variables, extra):
     return get(base + "?" + urllib.parse.urlencode(q))["hourly"]
 
 
+def por_hora(h, sufijo):
+    """{hora UTC 'YYYY-MM-DDTHH:00Z': {"t": [por modelo], "w": [...], "c": media nubes}} desde horas locales."""
+    out = {}
+    for i, t in enumerate(h["time"]):
+        utc = datetime.fromisoformat(t).replace(tzinfo=TZ).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
+        tt, ww, cc = [], [], []
+        for m in MODELOS:
+            a = h.get("temperature_2m" + sufijo + "_" + m); w = h.get("wind_speed_10m" + sufijo + "_" + m); c = h.get("cloud_cover" + sufijo + "_" + m)
+            tt.append(a[i] if a else None); ww.append(w[i] if w else None)
+            if c and c[i] is not None: cc.append(c[i])
+        if sum(1 for x in tt if x is not None) >= 2:
+            out[utc] = {"t": tt, "w": ww, "c": sum(cc) / len(cc) if cc else 50.0, "loc": t}
+    return out
+
+
+def rasgos_hora(k, e, que):
+    vals = e["t"] if que == "temp" else e["w"]
+    ok = [v for v in vals if v is not None]
+    if len(ok) < 2:
+        return None
+    media = sum(ok) / len(ok)
+    x = [v if v is not None else media for v in vals]
+    hora = int(e["loc"][11:13]); doy = date.fromisoformat(e["loc"][:10]).timetuple().tm_yday
+    wm = [v for v in e["w"] if v is not None]
+    x += [e["c"], sum(wm) / len(wm) if wm else 10.0, math.sin(2 * math.pi * hora / 24), math.cos(2 * math.pi * hora / 24),
+          math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)]
+    return x
+
+
 def por_dia(h, sufijo):
     """{fecha: {modelo: {"max","min","nub","vto"}}} a partir de las series horarias."""
     out = {}
@@ -120,12 +149,24 @@ def main():
     H = json.load(open("historial.json", encoding="utf-8"))
     obs = {d: v for d, v in H["days"].items()
            if v.get("tmax") is not None and v.get("tmin") is not None and (v.get("src") == "aemet" or (v.get("n") or 0) >= 22)}
+    estacion, archivo = H.get("station"), "aemet"
+    # cuando haya medio año de máximas y mínimas de Meteocat (más cerca de casa), se aprende con esa estación
+    try:
+        X = json.load(open("xema.json", encoding="utf-8"))
+        td = {d: v for d, v in (X.get("tdays") or {}).items() if d < loc.date().isoformat() and v.get("tmax") is not None}
+        if len(td) >= 180:
+            obs, estacion, archivo = td, X.get("station"), "meteocat"
+            print("IA: se entrena con Meteocat", estacion, "(", len(td), "días )")
+        else:
+            print("IA: Meteocat tiene", len(td), "días; hacen falta 180 para cambiar de estación")
+    except Exception as e:
+        print("Sin días de Meteocat:", e)
 
     # 1) lo que preveían los modelos el día antes, desde que hay archivo (por tramos de ~4 meses)
     ini = max(date(2025, 1, 1), min(date.fromisoformat(d) for d in obs))
     fin = loc.date() - timedelta(days=1)
     variables = [v + "_previous_day1" for v in ("temperature_2m", "cloud_cover", "wind_speed_10m")]
-    prevision = {}
+    prevision, prev_h = {}, {}
     a = ini
     while a <= fin:
         b = min(a + timedelta(days=120), fin)
@@ -133,6 +174,7 @@ def main():
             h = horarias("https://previous-runs-api.open-meteo.com/v1/forecast", variables,
                          {"start_date": a.isoformat(), "end_date": b.isoformat()})
             prevision.update(por_dia(h, "_previous_day1"))
+            prev_h.update(por_hora(h, "_previous_day1"))
         except Exception as e:
             print("Fallo del archivo de previsiones", a, b, ":", e)
         a = b + timedelta(days=1)
@@ -142,7 +184,7 @@ def main():
         print("Pocos días para entrenar; no se genera corrección")
         return
 
-    res = {"station": H.get("station"), "trainedOn": loc.date().isoformat(), "n": len(dias),
+    res = {"station": estacion, "trainedOn": loc.date().isoformat(), "n": len(dias),
            "models": [NOMBRE[m] for m in MODELOS], "metrics": {}, "days": []}
     modelos_finales = {}
     for que in ("max", "min"):
@@ -164,11 +206,57 @@ def main():
         modelos_finales[que] = ajustar([r[1] for r in filas], [r[2] for r in filas])  # con todos los datos
     res["use"] = all(res["metrics"][q]["mae_mos"] < res["metrics"][q]["mae_best"] for q in ("max", "min"))
 
+    # IA por horas (temperatura y viento) cuando el archivo horario tenga al menos 30 días
+    horas_mod = {}
+    try:
+        A = json.load(open(os.path.join("datos", "horas_%s.json" % archivo), encoding="utf-8"))
+    except Exception:
+        A = {}
+    res["hourly"] = {"pairs": 0, "need": 24 * 30}
+    for que, campo in (("temp", "temp"), ("wind", "wind")):
+        filas = []
+        for k in sorted(A):
+            if k in prev_h and A[k].get(campo) is not None:
+                x = rasgos_hora(k, prev_h[k], que)
+                if x is not None:
+                    filas.append((k, x, A[k][campo]))
+        res["hourly"]["pairs"] = max(res["hourly"]["pairs"], len(filas))
+        if len(filas) < 24 * 30:
+            continue
+        nprueba = min(24 * 14, len(filas) // 4)
+        ent, pru = filas[:-nprueba], filas[-nprueba:]
+        f = ajustar([r[1] for r in ent], [r[2] for r in ent])
+        real = [r[2] for r in pru]
+        m_ia = mae([f(r[1]) for r in pru], real)
+        crudo = {m: mae([r[1][i] for r in pru], real) for i, m in enumerate(MODELOS)}
+        mejor = min(crudo, key=crudo.get)
+        res["hourly"][que] = {"mae_mos": round(m_ia, 2), "mae_best": round(crudo[mejor], 2), "best": NOMBRE[mejor],
+                              "test_hours": len(pru), "use": m_ia < crudo[mejor]}
+        print("Horas", que, res["hourly"][que])
+        if m_ia < crudo[mejor]:
+            horas_mod[que] = ajustar([r[1] for r in filas], [r[2] for r in filas])
+
     # 2) previsión corregida para hoy y los próximos 7 días
     try:
         h = horarias("https://api.open-meteo.com/v1/forecast", ["temperature_2m", "cloud_cover", "wind_speed_10m"],
                      {"forecast_days": "8"})
         fut = por_dia(h, "")
+        if horas_mod:
+            futh = por_hora(h, "")
+            ahora_k = ahora.strftime("%Y-%m-%dT%H:00Z")
+            res["hours"] = []
+            for k in sorted(futh):
+                if k < ahora_k:
+                    continue
+                fila = {"t": k}
+                for que, f in horas_mod.items():
+                    x = rasgos_hora(k, futh[k], que)
+                    if x is not None:
+                        v = f(x)
+                        fila[que] = round(max(0.0, v) if que == "wind" else v, 1)
+                res["hours"].append(fila)
+                if len(res["hours"]) >= 72:
+                    break
         for d in sorted(fut):
             if d < loc.date().isoformat():
                 continue
