@@ -44,6 +44,7 @@
     histUrl: def(C.histUrl, 'historial.json'),
     boyaUrl: def(C.boyaUrl, 'boya.json'),
     verifUrl: def(C.verifUrl, 'verificacion.json'),
+    mosUrl: def(C.mosUrl, 'mos.json'),
     extUrl: def(C.extUrl, 'extremos.json'),
     alertsUrl: def(C.alertsUrl, 'avisos.json'),
     autoplay: C.autoplay === true,
@@ -224,15 +225,43 @@
   /* ======================= Ajuste del modelo con la estación ======================= */
   /* Compara las últimas horas medidas en la estación con lo que decía el modelo a esas horas
      y corrige las próximas 12 h con esa diferencia (se va diluyendo hasta desaparecer). */
-  var BIAS = null;
+  var BIAS = null, MOS = null, MOS_ON = false;
+  function mosMap(d) {
+    var h = d.hourly, raw = h._rawT, out = raw.slice(), i;
+    MOS_ON = false;
+    if (!isHome || !MOS || !MOS.use || !MOS.days || !d.daily) { return out; }
+    var by = {};
+    for (i = 0; i < MOS.days.length; i++) { by[MOS.days[i].date] = MOS.days[i]; }
+    var ix = {};
+    for (i = 0; i < h.time.length; i++) { var k = String(h.time[i]).slice(0, 10); (ix[k] = ix[k] || []).push(i); }
+    for (var day in ix) {
+      if (!ix.hasOwnProperty(day) || !by[day] || by[day].max == null || by[day].min == null) { continue; }
+      var hs = ix[day], lo = 99, hi = -99, j;
+      for (j = 0; j < hs.length; j++) { lo = Math.min(lo, raw[hs[j]]); hi = Math.max(hi, raw[hs[j]]); }
+      if (hs.length < 20 || hi - lo < 0.5) { continue; }
+      var dMx = by[day].max - hi, dMn = by[day].min - lo;
+      for (j = 0; j < hs.length; j++) { var f = (raw[hs[j]] - lo) / (hi - lo); out[hs[j]] = Math.round((raw[hs[j]] + dMn + (dMx - dMn) * f) * 10) / 10; }
+      var di = d.daily.time.indexOf(day);
+      if (di >= 0) { d.daily.temperature_2m_max[di] = by[day].max; d.daily.temperature_2m_min[di] = by[day].min; }
+      MOS_ON = true;
+    }
+    return out;
+  }
+  function loadMos() {
+    if (cfg.demo || !cfg.mosUrl) { return; }
+    getJSON(cfg.mosUrl + '?t=' + Math.floor(Date.now() / 1800000), function (m) { MOS = m; if (W) { renderWeather(W); } }, function () { /* sin corrección */ });
+  }
   function applyBias(d) {
     var h = d && d.hourly, i, k;
     if (!h || !h.temperature_2m || !h.time) { return; }
     if (!h._rawT) { h._rawT = h.temperature_2m.slice(); h._rawA = h.apparent_temperature ? h.apparent_temperature.slice() : null; }
     if (d.daily && !d.daily._rawMx) { d.daily._rawMx = d.daily.temperature_2m_max.slice(); d.daily._rawMn = d.daily.temperature_2m_min.slice(); }
-    var raw = h._rawT, t = raw.slice(), a = h._rawA ? h._rawA.slice() : null;
     BIAS = null;
     if (d.daily) { d.daily.temperature_2m_max = d.daily._rawMx.slice(); d.daily.temperature_2m_min = d.daily._rawMn.slice(); }
+    /* 1) corrección aprendida (MOS): lleva la máxima y la mínima de cada día a las corregidas y
+          reparte el cambio por las horas según lo cerca que esté cada una de la máxima o la mínima */
+    var raw = mosMap(d), t = raw.slice(), aBase = null, a = null;
+    if (h._rawA) { aBase = []; for (i = 0; i < raw.length; i++) { aBase.push(h._rawA[i] + (raw[i] - h._rawT[i])); } a = aBase.slice(); }
     if (obsFresh() && STN.hours && STN.hours.length) {
       var pos = {}, diffs = [];
       for (i = 0; i < h.time.length; i++) { pos[parseLocal(h.time[i]).getTime()] = i; }
@@ -250,7 +279,7 @@
             var f = Math.max(0, 1 - (i - idx) / 12);
             if (f <= 0) { break; }
             t[i] = Math.round((raw[i] + b * f) * 10) / 10;
-            if (a && a[i] != null) { a[i] = Math.round((h._rawA[i] + b * f) * 10) / 10; }
+            if (a && a[i] != null) { a[i] = Math.round((aBase[i] + b * f) * 10) / 10; }
           }
           /* máxima y mínima de hoy: lo medido hasta ahora + lo previsto corregido */
           for (i = 0; i < t.length; i++) { if (String(h.time[i]).slice(0, 10) === today && i >= idx) { mx = Math.max(mx, t[i]); mn = Math.min(mn, t[i]); } }
@@ -482,21 +511,31 @@
   var EXT = null;
   var VERIF = null, BOYA = null;
   /* Acierto de la previsión (últimos 30 días): previsto a primera hora frente a lo medido */
+  function mosHtml() {
+    if (!isHome || !MOS || !MOS.metrics || !MOS.metrics.max) { return ''; }
+    var mx = MOS.metrics.max, mn = MOS.metrics.min, live = VERIF && VERIF.stats && VERIF.stats.m0;
+    return '<div class="al-k">Previsión corregida con IA' + (MOS.use ? '' : ' · desactivada') + '</div><ul class="cur-l">' +
+      '<li>Aprende de ' + MOS.n + ' días comparando lo que preveían 4 modelos con lo medido en ' + esc(MOS.station || 'la estación') + '; se reentrena cada noche</li>' +
+      '<li>Prueba con los últimos ' + mx.test_days + ' días: error de la máxima ' + fmtNum(mx.mae_best, 1) + '° → <b>' + fmtNum(mx.mae_mos, 1) + '°</b>, de la mínima ' + fmtNum(mn.mae_best, 1) + '° → <b>' + fmtNum(mn.mae_mos, 1) + '°</b> (frente al mejor modelo solo)</li>' +
+      (live && live.n >= 3 ? '<li>En uso real, últimos ' + live.n + ' días: ±' + fmtNum(live.mae_max, 1) + '° en la máxima y ±' + fmtNum(live.mae_min, 1) + '° en la mínima</li>' : '') +
+      (MOS.use ? '' : '<li>Ahora no mejora a los modelos, así que no se aplica</li>') + '</ul>';
+  }
   function verifHtml() {
     var st = VERIF && VERIF.stats && VERIF.stats.p0;
-    if (!isHome || !st || st.n < 3) { return ''; }
+    if (!isHome || !st || st.n < 3) { return mosHtml(); }
     function sesgo(b, que) { return Math.abs(b) < 0.4 ? 'sin tendencia clara' : (b < 0 ? 'se queda ' + fmtNum(-b, 1) + '° corto' : 'se pasa ' + fmtNum(b, 1) + '°') + ' en la ' + que; }
     var p1 = VERIF.stats.p1;
     return '<div class="al-k">Acierto de la previsión · últimos ' + st.n + ' días</div><ul class="cur-l">' +
       '<li>Máxima: error medio de ' + fmtNum(st.mae_max, 1) + '° (' + sesgo(st.bias_max, 'máxima') + '); acertó con ±1,5° ' + st.ok_max + ' de ' + st.n + ' días</li>' +
       '<li>Mínima: error medio de ' + fmtNum(st.mae_min, 1) + '° (' + sesgo(st.bias_min, 'mínima') + '); acertó con ±1,5° ' + st.ok_min + ' de ' + st.n + ' días</li>' +
       (p1 && p1.n >= 3 ? '<li>Con un día de antelación: ' + fmtNum(p1.mae_max, 1) + '° en la máxima y ' + fmtNum(p1.mae_min, 1) + '° en la mínima</li>' : '') +
-      '<li class="dim">Previsión del modelo a las 6:00 comparada con lo medido en ' + esc(VERIF.station || 'la estación') + '</li></ul>';
+      '<li class="dim">Previsión del modelo a las 6:00 comparada con lo medido en ' + esc(VERIF.station || 'la estación') + '</li></ul>' + mosHtml();
   }
 
   function loadHist() {
     if (cfg.demo) { HIST = demoHist(); EXT = demoExt(); renderRecord(); return; }
     if (cfg.extUrl) { getJSON(cfg.extUrl + '?t=' + Math.floor(Date.now() / 3600000), function (d) { if (d && d.rec) { EXT = d; renderRecord(); } }, function () { /* sin récords */ }); }
+    loadMos();
     if (cfg.verifUrl) { getJSON(cfg.verifUrl + '?t=' + Math.floor(Date.now() / 3600000), function (d) { VERIF = d; }, function () { /* sin verificación */ }); }
     if (!cfg.histUrl) { return; }
     getJSON(cfg.histUrl + '?t=' + Math.floor(Date.now() / 600000), function (d) {
@@ -2871,6 +2910,7 @@
     r += stRow('Radar', obsFrames.length ? age <= cfg.radarStaleMin : false, obsFrames.length ? 'imagen de hace ' + age + ' min' : 'sin imágenes');
     if (BAT) { r += stRow('Batería', BAT.charging ? (BAT.level >= cfg.batteryHigh ? null : true) : (BAT.level > cfg.batteryWarn ? null : false), BAT.level + ' % · ' + (BAT.charging ? 'cargando' : 'sin cargar')); }
     if (BOYA) { r += stRow('Boya de Tarragona', boyaFresh(BOYA.time) ? true : null, BOYA.time ? agoTxt(new Date(BOYA.time).getTime()) : 'sin datos', boyaFresh(BOYA.time) ? 'agua ' + fmtNum(BOYA.temp, 1) + '°' + (BOYA.wave_h != null && boyaFresh(BOYA.wave_time) ? ' · olas ' + fmtNum(BOYA.wave_h, 1) + ' m' : ' · olas del modelo') : 'se usa el modelo'); }
+    if (MOS && MOS.metrics && MOS.metrics.max) { r += stRow('IA de previsión', MOS.use && MOS_ON ? true : null, MOS.use ? (MOS_ON ? 'activa' : 'sin días que corregir') : 'desactivada (no mejora)', 'máx ±' + fmtNum(MOS.metrics.max.mae_mos, 1) + '° · mín ±' + fmtNum(MOS.metrics.min.mae_mos, 1) + '° · entrenada ' + String(MOS.trainedOn || '').split('-').reverse().slice(0, 2).join('/')); }
     if (VERIF && VERIF.stats && VERIF.stats.p0) { r += stRow('Acierto previsión', true, '±' + fmtNum(VERIF.stats.p0.mae_max, 1) + '° máx · ±' + fmtNum(VERIF.stats.p0.mae_min, 1) + '° mín', VERIF.stats.p0.n + ' días'); }
     else if (VERIF) { r += stRow('Acierto previsión', null, 'recogiendo datos', 'aparece tras 3 días'); }
     r += stRow('Control de calidad', QC.length ? null : true, QC.length ? QC.length + (QC.length > 1 ? ' avisos' : ' aviso') : 'todo correcto');

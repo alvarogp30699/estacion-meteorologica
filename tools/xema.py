@@ -228,7 +228,18 @@ def main():
     dias.update(DIAS_NUEVOS)
     dias[hoy.isoformat()] = round(lluvia, 1)
     dias = dict(sorted(dias.items())[-60:])
-    res = {"station": corto, "days": dias, "station_full": st["nom"], "id": st["codi"], "source": "Meteocat (XEMA)", "km": st.get("km"),
+    # máxima y mínima diarias de Meteocat, para poder entrenar la IA con esta estación más adelante
+    try:
+        tdias = json.load(open(OUT, encoding="utf-8")).get("tdays") or {}
+    except Exception:
+        tdias = {}
+    tt = [o["temp"] for t2 in tiempos for o in [conv(por_t[t2])] if o.get("temp") is not None and fecha(t2).astimezone(TZ).date() == hoy]
+    if tt:
+        prev_d = tdias.get(hoy.isoformat()) or {}
+        tdias[hoy.isoformat()] = {"tmax": max(tt + ([prev_d["tmax"]] if prev_d.get("tmax") is not None else [])),
+                                  "tmin": min(tt + ([prev_d["tmin"]] if prev_d.get("tmin") is not None else []))}
+    tdias = dict(sorted(tdias.items())[-800:])
+    res = {"station": corto, "days": dias, "tdays": tdias, "station_full": st["nom"], "id": st["codi"], "source": "Meteocat (XEMA)", "km": st.get("km"),
            "hours": lista, "time": fecha(tiempos[-1]).isoformat(),
            "temp": u.get("temp"), "hum": u.get("hum"), "wind": u.get("wind"), "gust": u.get("gust"), "dir": u.get("dir"),
            "pressure": u.get("pres"), "rain_1h": None, "rain_last30": u.get("rain"), "rain_today": round(lluvia, 1),
