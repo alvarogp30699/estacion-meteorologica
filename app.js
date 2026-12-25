@@ -298,6 +298,14 @@
     }
     h.temperature_2m = t;
     if (a) { h.apparent_temperature = a; }
+    /* máxima y mínima de hoy (tarjeta «Hoy», resumen…): lo medido manda, más lo previsto para el resto del día */
+    if (obsFresh() && STN.temp != null && d.daily) {
+      var tv = todayVals(STN, d), di0 = d.daily.time.indexOf(tv.today);
+      if (di0 >= 0) {
+        d.daily.temperature_2m_max[di0] = Math.max(tv.mx, tv.fmx);
+        d.daily.temperature_2m_min[di0] = Math.min(tv.mn, tv.fmn);
+      }
+    }
     var el = $('bias');
     if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + String(STN.station || 'la estación').replace(' aeropuerto', '') : ''; }
   }
@@ -1670,6 +1678,8 @@
     return Date.now() - t.getTime() < cfg.obsMaxAgeMin * 60000 && sameDay(t, now());
   }
   /* Debajo de la temperatura: de dónde sale y de cuándo es */
+  /* hora real del dato: la XEMA marca el inicio del periodo de 30 min */
+  function obsEnd(o) { return new Date(new Date(o.time).getTime() + (o.source && o.source.indexOf('Meteocat') >= 0 ? 30 * 60000 : 0)); }
   function setTempSource(o) {
     var el = $('tsrc');
     if (!el) { return; }
@@ -1679,7 +1689,7 @@
       return;
     }
     /* la XEMA marca el inicio del periodo de 30 min: el dato es del final */
-    var t = new Date(new Date(o.time).getTime() + (o.source && o.source.indexOf('Meteocat') >= 0 ? 30 * 60000 : 0));
+    var t = obsEnd(o);
     var mins = Math.round((Date.now() - t.getTime()) / 60000);
     el.className = 'tsrc' + (mins > 60 ? ' old' : '');
     el.textContent = 'Medido en ' + String(o.station || 'la estación').replace(' aeropuerto', '') + ' · ' + hhmm(t) + (mins > 60 ? ' (hace ' + (mins < 120 ? mins + ' min' : Math.round(mins / 60) + ' h') + ')' : '');
@@ -1703,7 +1713,7 @@
   }
   /* Máxima y mínima de hoy: lo medido desde las 00:00 (estación + historial de la misma estación)
      y, si el modelo (corregido) prevé superarlo en lo que queda de día, eso con «prev.» */
-  function todayMaxMin(o) {
+  function todayVals(o, d) {
     var mx = o.temp, mn = o.temp, i, n = now(), seen = {};
     function add(t, v) {
       var d = new Date(new Date(t).getTime() - 60000);           /* la hora que acaba a las 00:00 es de ayer */
@@ -1715,10 +1725,14 @@
     }
     for (i = 0; o.hours && i < o.hours.length; i++) { add(o.hours[i].t, o.hours[i]); }
     if (HIST && HIST.hours && (!HIST.id || HIST.id === o.id)) { for (var k in HIST.hours) { if (HIST.hours.hasOwnProperty(k)) { add(k, HIST.hours[k]); } } }
-    var h = W.hourly, idx = hourIndex(h, W.current), today = String(h.time[idx]).slice(0, 10), fmx = -99, fmn = 99;
+    var h = d.hourly, idx = hourIndex(h, d.current), today = String(h.time[idx]).slice(0, 10), fmx = -99, fmn = 99;
     for (i = idx + 1; i < h.time.length && String(h.time[i]).slice(0, 10) === today; i++) {
       fmx = Math.max(fmx, h.temperature_2m[i]); fmn = Math.min(fmn, h.temperature_2m[i]);
     }
+    return { mx: mx, mn: mn, fmx: fmx, fmn: fmn, today: today };
+  }
+  function todayMaxMin(o) {
+    var v = todayVals(o, W), mx = v.mx, mn = v.mn, fmx = v.fmx, fmn = v.fmn;
     var sMx = fmx > mx + 0.5 ? 'Máx ' + Math.round(fmx) + '° prev.' : 'Máx ' + fmtNum(mx, 1) + '°';
     var sMn = fmn < mn - 0.5 ? 'Mín ' + Math.round(fmn) + '° prev.' : 'Mín ' + fmtNum(mn, 1) + '°';
     return sMx + ' · ' + sMn;
@@ -2859,7 +2873,7 @@
       var min = Math.max(0, Math.round((Date.now() - lastOk) / 60000));
       var txt = min < 1 ? 'ahora' : (min < 90 ? 'hace ' + min + ' min' : 'hace ' + Math.round(min / 60) + ' h');
       if (lastError) { el.className = 'warn'; el.textContent = 'Sin conexión · datos de ' + txt + ' · reintentando' + radarTxt; }
-      else { el.className = radarOld ? 'warn' : ''; el.textContent = 'Actualizado ' + txt + (obsFresh() ? ' · ' + STN.station.replace(' aeropuerto', '') + ' ' + hhmm(new Date(STN.time)) : ' · modelo') + radarTxt; }
+      else { el.className = radarOld ? 'warn' : ''; el.textContent = 'Actualizado ' + txt + (obsFresh() ? ' · ' + STN.station.replace(' aeropuerto', '') + ' ' + hhmm(obsEnd(STN)) : ' · modelo') + radarTxt; }
     }
     renderOffline();
     var bt = batteryTxt();
