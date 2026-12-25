@@ -810,3 +810,6 @@ html.standalone body:before { content: ''; position: fixed; z-index: 8000; left:
 .tsrc.old:before { background: #FFB86B; }
 .tsrc.est { color: #FFB86B; }
 .tsrc.est:before { background: #FFB86B; }
+
+.st-q { font-size: 13px; color: #FFB86B; padding: 4px 0 6px 20px; border-bottom: 1px solid #1E2A40; }
+ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }

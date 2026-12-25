@@ -55,6 +55,22 @@ def main():
         if prev.get("temp") is not None:
             prev["updated"] = res["updated"]
             res = prev
+    # oleaje medido por la misma boya
+    try:
+        filas = tabla("BUOY_TARR_WAVE", ["time", "VHM0_WAVE", "VGHS_WAVE", "VMDR_WAVE", "VTPK_WAVE"], ahora - timedelta(hours=36))
+        ok = []
+        for f in filas:
+            h = f.get("VHM0_WAVE") if f.get("VHM0_WAVE") is not None else f.get("VGHS_WAVE")
+            if h is not None and 0 <= h < 15:
+                ok.append((f["time"], h, f.get("VMDR_WAVE"), f.get("VTPK_WAVE")))
+        if ok:
+            t, h, d, p = ok[-1]
+            res.update({"wave_time": t, "wave_h": round(h, 2), "wave_dir": d, "wave_t": p})
+            print("Olas boya:", t, h, "m", d, "°", p, "s")
+        else:
+            print("Sin oleaje reciente en la boya")
+    except Exception as e:
+        print("Fallo al leer el oleaje:", e)
     # descubrir otros conjuntos de la boya (oleaje, meteo) una vez
     if not prev.get("datasets"):
         try:
