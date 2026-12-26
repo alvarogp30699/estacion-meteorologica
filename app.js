@@ -258,6 +258,25 @@
       }
     }
   }
+  /* IA por horas de rachas y probabilidad de lluvia: manda sobre la corrección por días */
+  var MOS_HG = false, MOS_HR = false;
+  function mosHourRainGust(d) {
+    var h = d.hourly, i;
+    MOS_HG = false; MOS_HR = false;
+    if (!h || !isHome || !MOS || !MOS.hours || !MOS.hourly) { return; }
+    if (h.precipitation_probability && !h._rawPP) { h._rawPP = h.precipitation_probability.slice(); }
+    if (h._rawPP) { h.precipitation_probability = h._rawPP.slice(); }
+    var useG = MOS.hourly.gust && MOS.hourly.gust.use, useR = MOS.hourly.rain && MOS.hourly.rain.use;
+    if (!useG && !useR) { return; }
+    var hb = {};
+    for (i = 0; i < MOS.hours.length; i++) { hb[MOS.hours[i].t] = MOS.hours[i]; }
+    for (i = 0; i < h.time.length; i++) {
+      var o = hb[parseLocal(h.time[i]).toISOString().slice(0, 13) + ':00Z'];
+      if (!o) { continue; }
+      if (useG && o.gust != null && h.wind_gusts_10m) { h.wind_gusts_10m[i] = Math.round(o.gust); MOS_HG = true; }
+      if (useR && o.rain_prob != null && h.precipitation_probability) { h.precipitation_probability[i] = o.rain_prob; MOS_HR = true; }
+    }
+  }
   /* viento por horas corregido por la IA (si ha demostrado mejorar) */
   function mosWind(d) {
     var h = d.hourly, i;
@@ -374,6 +393,7 @@
     try { applyBias(d); } catch (eB) { BIAS = null; }
     try { mosWind(d); } catch (eW) { MOS_W = false; }
     try { mosRainGust(d); } catch (eG) { MOS_R = false; MOS_G = false; }
+    try { mosHourRainGust(d); } catch (eH) { /* nada */ }
     W = d;
     var cur = d.current, h = d.hourly, dl = d.daily;
     var w = wmo(cur.weather_code, cur.is_day);
@@ -586,6 +606,9 @@
     if (!hy) { return ''; }
     var out = '';
     if (hy.temp) { out += '<li>Por horas, temperatura: ' + fmtNum(hy.temp.mae_best, 1) + '° → <b>' + fmtNum(hy.temp.mae_mos, 1) + '°</b>' + (hy.temp.use ? '' : ' (no mejora, no se aplica)') + '</li>'; }
+    if (hy.gust) { out += '<li>Por horas, rachas: ' + fmtNum(hy.gust.mae_best, 1) + ' → <b>' + fmtNum(hy.gust.mae_mos, 1) + ' km/h</b>' + (hy.gust.use ? '' : ' (no mejora, no se aplica)') + '</li>'; }
+    if (hy.rain) { out += '<li>Por horas, lluvia: ' + (hy.rain.use ? 'acierta un ' + Math.round(100 * (1 - hy.rain.mae_mos / Math.max(0.001, hy.rain.mae_best))) + ' % mejor que los modelos' : 'no mejora, no se aplica') + '</li>'; }
+    else if (hy.temp && hy.rain_hours != null) { out += '<li>Por horas, lluvia: aprendiendo (' + hy.rain_hours + ' de 40 horas de lluvia medidas)</li>'; }
     if (hy.wind) { out += '<li>Por horas, viento: ' + fmtNum(hy.wind.mae_best, 1) + ' → <b>' + fmtNum(hy.wind.mae_mos, 1) + ' km/h</b>' + (hy.wind.use ? '' : ' (no mejora, no se aplica)') + '</li>'; }
     if (!hy.temp && !hy.wind) { out += '<li>Por horas: aprendiendo (' + Math.round((hy.pairs || 0) / 24) + ' de ' + Math.round((hy.need || 720) / 24) + ' días de datos)</li>'; }
     return out;
@@ -610,7 +633,8 @@
     if (!isHome || !MOS || !MOS.metrics || !MOS.metrics.max) { return ''; }
     var mx = MOS.metrics.max, mn = MOS.metrics.min, live = VERIF && VERIF.stats && VERIF.stats.m0;
     return '<div class="al-k">Previsión corregida con IA' + (MOS.use ? '' : ' · desactivada') + '</div><ul class="cur-l">' +
-      '<li>Aprende de ' + MOS.n + ' días comparando lo que preveían 4 modelos con lo medido en ' + esc(MOS.station || 'la estación') + '; se reentrena cada noche</li>' +
+      '<li>Aprende de ' + MOS.n + ' días comparando lo que preveían 4 modelos (y su humedad, presión, inestabilidad y viento) con lo medido en ' + esc(MOS.station || 'la estación') + '; se reentrena cada noche</li>' +
+      (mx.method ? '<li>Método elegido en la prueba: ' + esc(mx.method === 'media' ? 'media de regresión y árboles de decisión' : (mx.method === 'árboles' ? 'árboles de decisión' : 'regresión')) + '</li>' : '') +
       '<li>Prueba con los últimos ' + mx.test_days + ' días: error de la máxima ' + fmtNum(mx.mae_best, 1) + '° → <b>' + fmtNum(mx.mae_mos, 1) + '°</b>, de la mínima ' + fmtNum(mn.mae_best, 1) + '° → <b>' + fmtNum(mn.mae_mos, 1) + '°</b> (frente al mejor modelo solo)</li>' +
       (live && live.n >= 3 ? '<li>En uso real, últimos ' + live.n + ' días: ±' + fmtNum(live.mae_max, 1) + '° en la máxima y ±' + fmtNum(live.mae_min, 1) + '° en la mínima</li>' : '') +
       (MOS.use ? '' : '<li>Ahora no mejora a los modelos, así que no se aplica</li>') + hourlyIaHtml() + rainGustIaHtml() + compareHtml() + '</ul>';

@@ -40,18 +40,31 @@ def por_hora(h, sufijo):
     out = {}
     for i, t in enumerate(h["time"]):
         utc = datetime.fromisoformat(t).replace(tzinfo=TZ).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
-        tt, ww, cc = [], [], []
+        tt, ww, cc, pp, gg, hr, pr, cp, uu, vv = [], [], [], [], [], [], [], [], [], []
         for m in MODELOS:
-            a = h.get("temperature_2m" + sufijo + "_" + m); w = h.get("wind_speed_10m" + sufijo + "_" + m); c = h.get("cloud_cover" + sufijo + "_" + m)
-            tt.append(a[i] if a else None); ww.append(w[i] if w else None)
-            if c and c[i] is not None: cc.append(c[i])
+            def v_(n):
+                arr = h.get(n + sufijo + "_" + m)
+                return arr[i] if arr else None
+            a, w, c, p, g = v_("temperature_2m"), v_("wind_speed_10m"), v_("cloud_cover"), v_("precipitation"), v_("wind_gusts_10m")
+            tt.append(a); ww.append(w); pp.append(p); gg.append(g)
+            if c is not None: cc.append(c)
+            for n, lst in (("relative_humidity_2m", hr), ("pressure_msl", pr), ("cape", cp)):
+                x = v_(n)
+                if x is not None: lst.append(x)
+            dr = v_("wind_direction_10m")
+            if dr is not None and w is not None:
+                uu.append(w * math.sin(math.radians(dr))); vv.append(w * math.cos(math.radians(dr)))
+        med = lambda l, d: sum(l) / len(l) if l else d
         if sum(1 for x in tt if x is not None) >= 2:
-            out[utc] = {"t": tt, "w": ww, "c": sum(cc) / len(cc) if cc else 50.0, "loc": t}
+            out[utc] = {"t": tt, "w": ww, "p": pp, "g": gg, "c": med(cc, 50.0), "loc": t,
+                        "x": [med(hr, 70.0), med(pr, 1015.0), 0.0, med(cp, 0.0), med(uu, 0.0), med(vv, 0.0)]}
     return out
 
 
 def rasgos_hora(k, e, que):
-    vals = e["t"] if que == "temp" else e["w"]
+    vals = {"temp": e["t"], "wind": e["w"], "gust": e.get("g"), "rain": e.get("p")}[que]
+    if not vals:
+        return None
     ok = [v for v in vals if v is not None]
     if len(ok) < 2:
         return None
@@ -59,8 +72,10 @@ def rasgos_hora(k, e, que):
     x = [v if v is not None else media for v in vals]
     hora = int(e["loc"][11:13]); doy = date.fromisoformat(e["loc"][:10]).timetuple().tm_yday
     wm = [v for v in e["w"] if v is not None]
+    if que == "rain":
+        x = [math.log1p(max(0.0, v)) for v in x] + [sum(1 for v in ok if v >= 0.1) / len(ok)]
     x += [e["c"], sum(wm) / len(wm) if wm else 10.0, math.sin(2 * math.pi * hora / 24), math.cos(2 * math.pi * hora / 24),
-          math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)]
+          math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)] + list(e.get("x") or [70.0, 1015.0, 0.0, 0.0, 0.0, 0.0])
     return x
 
 
@@ -73,7 +88,10 @@ def por_dia(h, sufijo):
             tt = h.get("temperature_2m" + sufijo + "_" + m)
             if not tt or tt[i] is None:
                 continue
-            e = out.setdefault(d, {}).setdefault(m, {"t": [], "c": [], "w": [], "p": [], "g": [], "u": [], "v": []})
+            e = out.setdefault(d, {}).setdefault(m, {"t": [], "c": [], "w": [], "p": [], "g": [], "u": [], "v": [], "hr": [], "pr": [], "cp": []})
+            for n, k2 in (("relative_humidity_2m", "hr"), ("pressure_msl", "pr"), ("cape", "cp")):
+                arr = h.get(n + sufijo + "_" + m)
+                if arr and arr[i] is not None: e[k2].append(arr[i])
             e["t"].append(tt[i])
             c = h.get("cloud_cover" + sufijo + "_" + m); w = h.get("wind_speed_10m" + sufijo + "_" + m)
             p = h.get("precipitation" + sufijo + "_" + m); g = h.get("wind_gusts_10m" + sufijo + "_" + m)
@@ -95,8 +113,21 @@ def por_dia(h, sufijo):
                                             "lluvia": sum(e["p"]) if len(e["p"]) >= 20 else None,
                                             "racha": max(e["g"]) if e["g"] else None,
                                             "u": sum(e["u"]) / len(e["u"]) if e["u"] else None,
-                                            "v": sum(e["v"]) / len(e["v"]) if e["v"] else None}
+                                            "v": sum(e["v"]) / len(e["v"]) if e["v"] else None,
+                                            "hr": sum(e["hr"]) / len(e["hr"]) if e["hr"] else None,
+                                            "pr": sum(e["pr"]) / len(e["pr"]) if e["pr"] else None,
+                                            "dp": e["pr"][-1] - e["pr"][0] if len(e["pr"]) >= 2 else None,
+                                            "cape": max(e["cp"]) if e["cp"] else None}
     return res
+
+
+def extras(dia):
+    """Humedad, presión, tendencia de la presión, inestabilidad (CAPE) y viento medio (componentes): media de los modelos."""
+    out = []
+    for k, defecto in (("hr", 70.0), ("pr", 1015.0), ("dp", 0.0), ("cape", 0.0), ("u", 0.0), ("v", 0.0)):
+        vs = [dia[m][k] for m in dia if dia[m].get(k) is not None]
+        out.append(sum(vs) / len(vs) if vs else defecto)
+    return out
 
 
 def rasgos(d, dia, que):
@@ -110,7 +141,7 @@ def rasgos(d, dia, que):
     vtos = [dia[m]["vto"] for m in dia if dia[m]["vto"] is not None]
     doy = date.fromisoformat(d).timetuple().tm_yday
     x += [sum(nubs) / len(nubs) if nubs else 50.0, sum(vtos) / len(vtos) if vtos else 10.0,
-          math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)]
+          math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)] + extras(dia)
     return x
 
 
@@ -123,7 +154,7 @@ def rasgos_lluvia(d, dia):
     nubs = [dia[m]["nub"] for m in dia if dia[m].get("nub") is not None]
     doy = date.fromisoformat(d).timetuple().tm_yday
     x += [sum(1 for p in ps if p >= 1) / len(ps), sum(nubs) / len(nubs) if nubs else 50.0,
-          math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)]
+          math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)] + extras(dia)
     return x
 
 
@@ -138,7 +169,7 @@ def rasgos_racha(d, dia):
     ws = [dia[m]["v"] for m in dia if dia[m].get("v") is not None]
     doy = date.fromisoformat(d).timetuple().tm_yday
     x += [sum(vs) / len(vs) if vs else media / 1.6, sum(us) / len(us) if us else 0.0, sum(ws) / len(ws) if ws else 0.0,
-          math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)]
+          math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)] + extras(dia)
     return x
 
 
@@ -183,6 +214,71 @@ def ajustar(X, y):
     for c in range(k - 1, -1, -1):
         w[c] = (v[c] - sum(A[c][cc] * w[cc] for cc in range(c + 1, k))) / A[c][c]
     return lambda x: ym + sum(w[j] * (x[j] - mu[j]) / sd[j] for j in range(k))
+
+
+_SK = None
+
+
+def sklearn():
+    """scikit-learn si está o se puede instalar; si no, None (se usan solo las regresiones)."""
+    global _SK
+    if _SK is None:
+        try:
+            import sklearn.ensemble  # noqa
+            _SK = sklearn.ensemble
+        except Exception:
+            import subprocess, sys
+            subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--break-system-packages", "scikit-learn"],
+                           capture_output=True, timeout=240)
+            try:
+                import sklearn.ensemble  # noqa
+                _SK = sklearn.ensemble
+            except Exception as e:
+                print("Sin scikit-learn:", e)
+                _SK = False
+    return _SK or None
+
+
+def elegir(ent, pru, todas, clf=False):
+    """Prueba regresión, árboles de decisión (gradient boosting) y la media de los dos; devuelve
+    (predicción con todos los datos, método, error en la prueba)."""
+    Xe, ye = [r[1] for r in ent], [r[2] for r in ent]
+    Xp, yp = [r[1] for r in pru], [r[2] for r in pru]
+    err = (lambda pr: float(sum((float(a) - b) ** 2 for a, b in zip(pr, yp)) / len(yp))) if clf else (lambda pr: float(mae([float(v) for v in pr], yp)))
+    lin = (logistica if clf else ajustar)(Xe, ye)
+    p_lin = [lin(x) for x in Xp]
+    cand = {"regresión": err(p_lin)}
+    sk = sklearn()
+    p_arb = None
+    if sk and len(ent) >= 150:
+        try:
+            if clf:
+                m = sk.HistGradientBoostingClassifier(max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=20, l2_regularization=1.0)
+                m.fit(Xe, ye); p_arb = list(m.predict_proba(Xp)[:, 1]) if len(set(ye)) > 1 else None
+            else:
+                m = sk.HistGradientBoostingRegressor(max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=20, l2_regularization=1.0)
+                m.fit(Xe, ye); p_arb = list(m.predict(Xp))
+        except Exception as e:
+            print("Árboles fallaron:", e)
+        if p_arb is not None:
+            cand["árboles"] = err(p_arb)
+            cand["media"] = err([(a + b) / 2 for a, b in zip(p_lin, p_arb)])
+    metodo = min(cand, key=cand.get)
+    X, y = [r[1] for r in todas], [r[2] for r in todas]
+    f_lin = (logistica if clf else ajustar)(X, y) if metodo != "árboles" else None
+    f_arb = None
+    if metodo != "regresión":
+        m = (sk.HistGradientBoostingClassifier if clf else sk.HistGradientBoostingRegressor)(
+            max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=20, l2_regularization=1.0)
+        m.fit(X, y)
+        f_arb = (lambda x: float(m.predict_proba([x])[0][1])) if clf else (lambda x: float(m.predict([x])[0]))
+    if metodo == "regresión":
+        f = f_lin
+    elif metodo == "árboles":
+        f = f_arb
+    else:
+        f = lambda x: (f_lin(x) + f_arb(x)) / 2
+    return f, metodo, float(cand[metodo]), {k: round(float(v), 3) for k, v in cand.items()}
 
 
 def mae(a, b):
@@ -239,8 +335,9 @@ def main():
     # 1) lo que preveían los modelos el día antes, desde que hay archivo (por tramos de ~4 meses)
     ini = max(date(2025, 1, 1), min(date.fromisoformat(d) for d in obs))
     fin = loc.date() - timedelta(days=1)
-    variables = [v + "_previous_day1" for v in ("temperature_2m", "cloud_cover", "wind_speed_10m", "precipitation",
-                                                 "wind_gusts_10m", "wind_direction_10m")]
+    BASE_VARS = ["temperature_2m", "cloud_cover", "wind_speed_10m", "precipitation", "wind_gusts_10m", "wind_direction_10m",
+                 "relative_humidity_2m", "pressure_msl", "cape"]
+    variables = [v + "_previous_day1" for v in BASE_VARS]
     # caché en datos/: cada noche solo se descargan los días nuevos (y se rehacen los 3 últimos)
     CACHE = os.path.join("datos", "prevision_archivo.json")
     try:
@@ -266,6 +363,8 @@ def main():
                 break
             except Exception as e:
                 print("Fallo del archivo de previsiones", a, b, "(intento %d):" % intento, e)
+                if "400" in str(e) and "cape_previous_day1" in variables:  # si el archivo no tiene CAPE, se sigue sin él
+                    variables.remove("cape_previous_day1"); BASE_VARS.remove("cape")
         a = b + timedelta(days=1)
     # se guardan las horas solo de los últimos 400 días (son las que sirven para la IA por horas)
     lim_h = (ahora - timedelta(days=400)).strftime("%Y-%m-%dT%H:00Z")
@@ -337,19 +436,21 @@ def main():
             ent = [r for r in filas if r[0] < dias_t[-nt]]
         else:
             ent, pru = filas[:-PRUEBA], filas[-PRUEBA:]
-        f = ajustar([r[1] for r in ent], [r[2] for r in ent])
+        f_fin, metodo, _, cands = elegir(ent, pru, filas)
+        # para medir el acierto con datos que no ha visto, el mismo método entrenado sin la prueba
+        f, _, _, _ = elegir(ent, pru, ent)
         real = [r[2] for r in pru]
         mos = [f(r[1]) for r in pru]
         crudo = {m: mae([r[1][i] for r in pru], real) for i, m in enumerate(MODELOS)}
         media = mae([sum(r[1][:len(MODELOS)]) / len(MODELOS) for r in pru], real)
         mejor = min(crudo, key=crudo.get)
-        res["metrics"][que] = {"mae_mos": round(mae(mos, real), 2), "mae_best": round(crudo[mejor], 2),
+        res["metrics"][que] = {"method": metodo, "methods": cands, "mae_mos": round(mae(mos, real), 2), "mae_best": round(crudo[mejor], 2),
                                "best": NOMBRE[mejor], "mae_mean": round(media, 2),
                                "mae_models": {NOMBRE[m]: round(v, 2) for m, v in crudo.items()},
                                "bias_mos": round(sum(p - q for p, q in zip(mos, real)) / len(real), 2),
                                "test_days": len(pru)}
         print(que, res["metrics"][que])
-        modelos_finales[que] = ajustar([r[1] for r in filas], [r[2] for r in filas])  # con todos los datos
+        modelos_finales[que] = f_fin  # con todos los datos
     res["use"] = all(res["metrics"][q]["mae_mos"] < res["metrics"][q]["mae_best"] for q in ("max", "min"))
 
     # IA por horas (temperatura y viento) cuando el archivo horario tenga al menos 30 días
@@ -358,29 +459,42 @@ def main():
         A = json.load(open(os.path.join("datos", "horas_%s.json" % archivo), encoding="utf-8"))
     except Exception:
         A = {}
+    try:
+        AM = json.load(open(os.path.join("datos", "horas_meteocat.json"), encoding="utf-8"))
+    except Exception:
+        AM = {}
     res["hourly"] = {"pairs": 0, "need": 24 * 30}
-    for que, campo in (("temp", "temp"), ("wind", "wind")):
+    # la lluvia por horas, siempre de Meteocat (el pluviómetro de Reus no registra)
+    for que, campo, fuente in (("temp", "temp", A), ("wind", "wind", A), ("gust", "gust", A), ("rain", "rain", AM)):
         filas = []
-        for k in sorted(A):
-            if k in prev_h and A[k].get(campo) is not None:
+        for k in sorted(fuente):
+            if k in prev_h and fuente[k].get(campo) is not None:
                 x = rasgos_hora(k, prev_h[k], que)
                 if x is not None:
-                    filas.append((k, x, A[k][campo]))
-        res["hourly"]["pairs"] = max(res["hourly"]["pairs"], len(filas))
-        if len(filas) < 24 * 30:
+                    y = fuente[k][campo]
+                    filas.append((k, x, (1 if y >= 0.2 else 0) if que == "rain" else y))
+        if que != "rain":
+            res["hourly"]["pairs"] = max(res["hourly"]["pairs"], len(filas))
+        lluviosas = sum(r[2] for r in filas) if que == "rain" else 0
+        if len(filas) < 24 * 30 or (que == "rain" and lluviosas < 40):
+            if que == "rain":
+                res["hourly"]["rain_hours"] = lluviosas
             continue
-        nprueba = min(24 * 14, len(filas) // 4)
+        nprueba = min(24 * 30 if que == "rain" else 24 * 14, len(filas) // 4)
         ent, pru = filas[:-nprueba], filas[-nprueba:]
-        f = ajustar([r[1] for r in ent], [r[2] for r in ent])
-        real = [r[2] for r in pru]
-        m_ia = mae([f(r[1]) for r in pru], real)
-        crudo = {m: mae([r[1][i] for r in pru], real) for i, m in enumerate(MODELOS)}
-        mejor = min(crudo, key=crudo.get)
-        res["hourly"][que] = {"mae_mos": round(m_ia, 2), "mae_best": round(crudo[mejor], 2), "best": NOMBRE[mejor],
-                              "test_hours": len(pru), "use": m_ia < crudo[mejor]}
+        clf = que == "rain"
+        f_fin, metodo, e_ia, cands = elegir(ent, pru, filas, clf=clf)
+        if clf:
+            base = sum((r[1][len(MODELOS)] - r[2]) ** 2 for r in pru) / len(pru)  # fracción de modelos que dan lluvia
+            mejor = "modelos"
+        else:
+            crudo = {m: mae([r[1][i] for r in pru], [r[2] for r in pru]) for i, m in enumerate(MODELOS)}
+            mejor = min(crudo, key=crudo.get); base = crudo[mejor]; mejor = NOMBRE[mejor]
+        res["hourly"][que] = {"mae_mos": round(e_ia, 3 if clf else 2), "mae_best": round(base, 3 if clf else 2), "best": mejor,
+                              "method": metodo, "test_hours": len(pru), "use": e_ia < base}
         print("Horas", que, res["hourly"][que])
-        if m_ia < crudo[mejor]:
-            horas_mod[que] = ajustar([r[1] for r in filas], [r[2] for r in filas])
+        if e_ia < base:
+            horas_mod[que] = f_fin
 
     print("Temperatura lista", round(__import__("time").time() - T0), "s")
     # IA de lluvia (¿llueve ≥ 1 mm? y cuánto) y de rachas máximas, con lo medido día a día
@@ -397,20 +511,21 @@ def main():
         filas = [f for f in filas if f[1] is not None]
         if len(filas) >= 200:
             ent, pru = filas[:-120], filas[-120:]   # 4 meses de prueba: los días de lluvia son pocos
-            fp = logistica([r[1] for r in ent], [1 if r[2] >= 1 else 0 for r in ent])
-            brier_ia = sum((fp(r[1]) - (1 if r[2] >= 1 else 0)) ** 2 for r in pru) / len(pru)
+            bin_ = lambda L: [(r[0], r[1], 1 if r[2] >= 1 else 0) for r in L]
+            log_ = lambda L: [(r[0], r[1], math.log1p(r[2])) for r in L]
+            fp_fin, met_p, brier_ia, cand_p = elegir(bin_(ent), bin_(pru), bin_(filas), clf=True)
             brier_mod = sum((r[1][len(MODELOS)] - (1 if r[2] >= 1 else 0)) ** 2 for r in pru) / len(pru)
-            fa = ajustar([r[1] for r in ent], [math.log1p(r[2]) for r in ent])
-            mm_ia = mae([max(0, math.expm1(fa(r[1]))) for r in pru], [r[2] for r in pru])
+            fa_e, _, _, _ = elegir(log_(ent), log_(pru), log_(ent))
+            fa_fin, met_a, _, _ = elegir(log_(ent), log_(pru), log_(filas))
+            mm_ia = mae([max(0, math.expm1(fa_e(r[1]))) for r in pru], [r[2] for r in pru])
             mm_mod = mae([math.expm1(sum(r[1][:len(MODELOS)]) / len(MODELOS)) for r in pru], [r[2] for r in pru])
             dias_lluvia = sum(1 for r in pru if r[2] >= 1)
             res["rain"] = {"brier_ia": round(brier_ia, 3), "brier_models": round(brier_mod, 3), "mae_mm_ia": round(mm_ia, 2),
                            "mae_mm_models": round(mm_mod, 2), "test_days": len(pru), "rain_days": dias_lluvia,
-                           "use": brier_ia < brier_mod}
+                           "use": brier_ia < brier_mod, "method": met_p, "methods": cand_p}
             print("Lluvia:", res["rain"])
             if brier_ia < brier_mod:
-                lluvia_mod = (logistica([r[1] for r in filas], [1 if r[2] >= 1 else 0 for r in filas]),
-                              ajustar([r[1] for r in filas], [math.log1p(r[2]) for r in filas]), mm_ia < mm_mod)
+                lluvia_mod = (fp_fin, fa_fin, mm_ia < mm_mod)
     except Exception as e:
         print("IA de lluvia falló:", e)
     try:
@@ -419,25 +534,22 @@ def main():
         filas = [f for f in filas if f[1] is not None]
         if len(filas) >= 200:
             ent, pru = filas[:-PRUEBA], filas[-PRUEBA:]
-            fg = ajustar([r[1] for r in ent], [r[2] for r in ent])
+            fg_fin, met_g, g_ia, cand_g = elegir(ent, pru, filas)
             real = [r[2] for r in pru]
-            g_ia = mae([fg(r[1]) for r in pru], real)
             crudo = {m: mae([r[1][i] for r in pru], real) for i, m in enumerate(MODELOS)}
             mejor = min(crudo, key=crudo.get)
             res["gust"] = {"mae_ia": round(g_ia, 1), "mae_best": round(crudo[mejor], 1), "best": NOMBRE[mejor],
-                           "test_days": len(pru), "use": g_ia < crudo[mejor]}
+                           "test_days": len(pru), "use": g_ia < crudo[mejor], "method": met_g, "methods": cand_g}
             print("Rachas:", res["gust"])
             if g_ia < crudo[mejor]:
-                racha_mod = ajustar([r[1] for r in filas], [r[2] for r in filas])
+                racha_mod = fg_fin
     except Exception as e:
         print("IA de rachas falló:", e)
 
     print("Lluvia y rachas listas", round(__import__("time").time() - T0), "s")
     # 2) previsión corregida para hoy y los próximos 7 días
     try:
-        h = horarias("https://api.open-meteo.com/v1/forecast", ["temperature_2m", "cloud_cover", "wind_speed_10m", "precipitation",
-                                                                "wind_gusts_10m", "wind_direction_10m"],
-                     {"forecast_days": "8"})
+        h = horarias("https://api.open-meteo.com/v1/forecast", BASE_VARS, {"forecast_days": "8"})
         fut = por_dia(h, "")
         if horas_mod:
             futh = por_hora(h, "")
@@ -451,7 +563,10 @@ def main():
                     x = rasgos_hora(k, futh[k], que)
                     if x is not None:
                         v = f(x)
-                        fila[que] = round(max(0.0, v) if que == "wind" else v, 1)
+                        if que == "rain":
+                            fila["rain_prob"] = round(100 * max(0.0, min(1.0, v)))
+                        else:
+                            fila[que] = round(max(0.0, v) if que in ("wind", "gust") else v, 1)
                 res["hours"].append(fila)
                 if len(res["hours"]) >= 72:
                     break

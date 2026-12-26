@@ -30,7 +30,7 @@ def guardar(nombre, horas, desplaza_min):
         t = (fecha(h["t"]) + timedelta(minutes=desplaza_min)).astimezone(timezone.utc)
         if t.minute:  # solo horas en punto
             continue
-        A[t.strftime("%Y-%m-%dT%H:00Z")] = {"temp": h.get("temp"), "wind": h.get("wind"), "gust": h.get("gust")}
+        A[t.strftime("%Y-%m-%dT%H:00Z")] = {"temp": h.get("temp"), "wind": h.get("wind"), "gust": h.get("gust"), "rain": h.get("rain")}
     lim = (datetime.now(timezone.utc) - timedelta(days=DIAS)).strftime("%Y-%m-%dT%H:00Z")
     A = {k: v for k, v in sorted(A.items()) if k >= lim}
     with open(p, "w", encoding="utf-8") as f:
