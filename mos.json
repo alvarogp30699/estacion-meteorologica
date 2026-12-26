@@ -10,7 +10,6 @@
  ],
  "metrics": {
   "max": {
-   "method": "regresión",
    "methods": {
     "regresión": 0.821
    },

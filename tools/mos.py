@@ -227,9 +227,18 @@ def sklearn():
             import sklearn.ensemble  # noqa
             _SK = sklearn.ensemble
         except Exception:
-            import subprocess, sys
-            subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--break-system-packages", "scikit-learn"],
-                           capture_output=True, timeout=240)
+            import subprocess, sys, site, importlib
+            for extra in (["--user"], ["--break-system-packages"], ["--user", "--break-system-packages"], []):
+                r = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet"] + extra + ["scikit-learn"],
+                                   capture_output=True, text=True, timeout=240)
+                print("pip", " ".join(extra) or "(sin opciones)", "→", r.returncode, (r.stderr or "")[-200:].strip())
+                if r.returncode == 0:
+                    break
+            try:
+                sys.path.append(site.getusersitepackages())
+                importlib.invalidate_caches()
+            except Exception:
+                pass
             try:
                 import sklearn.ensemble  # noqa
                 _SK = sklearn.ensemble
