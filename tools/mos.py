@@ -196,7 +196,8 @@ def main():
         prev = json.load(open(OUT, encoding="utf-8"))
     except Exception:
         prev = {}
-    forzar = os.environ.get("MOS_FORZAR") == "1"
+    # también se reentrena al momento si la versión guardada no tiene aún lluvia y rachas
+    forzar = os.environ.get("MOS_FORZAR") == "1" or "rain" not in prev or "gust" not in prev
     if not forzar and prev.get("trainedOn") == loc.date().isoformat():
         print("MOS ya entrenado hoy")
         return
