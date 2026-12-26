@@ -3677,10 +3677,15 @@
       if (d && d.v && d.v !== APP_V) {
         /* no recarga si estás mirando algo; lo intenta en el siguiente ciclo */
         if (full || $('daypanel').className === 'on') { return; }
-        location.reload();
+        /* se recarga con la versión en la dirección para saltarse la copia guardada del navegador
+           (GitHub sirve la página con 10 min de caché y un simple «recargar» podía traer la versión vieja) */
+        var q = location.search.replace(/([?&])v=[^&]*&?/, '$1').replace(/[?&]$/, '');
+        location.replace(location.pathname + (q ? q + '&' : '?') + 'v=' + d.v + location.hash);
       }
     }, function () { /* sin conexión: ya se comprobará */ });
   }
+  /* al volver a la app (iPhone la deja en segundo plano y no la recarga) se comprueba si hay versión nueva */
+  try { document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkVersion(); } }); } catch (eV) { /* nada */ }
   function registerSW() {
     if (cfg.demo || !('serviceWorker' in navigator) || location.protocol !== 'https:') { return; }
     try { navigator.serviceWorker.register('sw.js').then(function () {}, function () {}); } catch (e) { /* no disponible */ }
