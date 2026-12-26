@@ -70,6 +70,8 @@ jobs:
       - name: Corrección automática de la previsión (MOS, una vez al día)
         continue-on-error: true
         timeout-minutes: 6
+        env:
+          MOS_FORZAR: ${{ vars.MOS_FORZAR }}
         run: python3 tools/mos.py
       - name: Detección automática de sensores raros
         continue-on-error: true
