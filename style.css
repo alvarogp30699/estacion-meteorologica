@@ -813,3 +813,9 @@ html.standalone body:before { content: ''; position: fixed; z-index: 8000; left:
 
 .st-q { font-size: 13px; color: #FFB86B; padding: 4px 0 6px 20px; border-bottom: 1px solid #1E2A40; }
 ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
+
+/* En el móvil (se hace scroll) no hace falta ahorrar sitio: Mar y Sol se ven siempre,
+   también con un aviso grande arriba o por la tarde (que en la tablet los oculta para que quepa todo) */
+@media (max-width: 900px) and (min-height: 561px) {
+  #app.wide #row3, #app.evening #row3 { display: -webkit-flex !important; display: flex !important; }
+}
