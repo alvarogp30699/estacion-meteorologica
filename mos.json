@@ -10,7 +10,11 @@
  ],
  "metrics": {
   "max": {
-   "mae_mos": 0.81,
+   "method": "regresión",
+   "methods": {
+    "regresión": 0.821
+   },
+   "mae_mos": 0.82,
    "mae_best": 1.54,
    "best": "GFS (EE. UU.)",
    "mae_mean": 1.72,
@@ -20,11 +24,15 @@
     "ICON (alemán)": 1.67,
     "Météo-France": 1.84
    },
-   "bias_mos": -0.15,
+   "bias_mos": -0.17,
    "test_days": 60
   },
   "min": {
-   "mae_mos": 0.86,
+   "method": "regresión",
+   "methods": {
+    "regresión": 0.823
+   },
+   "mae_mos": 0.82,
    "mae_best": 1.11,
    "best": "ICON (alemán)",
    "mae_mean": 1.8,
@@ -34,31 +42,31 @@
     "ICON (alemán)": 1.11,
     "Météo-France": 1.45
    },
-   "bias_mos": -0.3,
+   "bias_mos": -0.14,
    "test_days": 60
   }
  },
  "days": [
   {
    "date": "2026-12-26",
-   "max": 20.0,
+   "max": 20.1,
    "raw_max": 18.3,
-   "min": 5.7,
+   "min": 5.1,
    "raw_min": 8.8,
-   "rain_prob": 3,
+   "rain_prob": 1,
    "rain_mm": 0.0,
-   "gust": 34,
+   "gust": 33,
    "raw_gust": 26
   },
   {
    "date": "2026-12-27",
-   "max": 17.6,
+   "max": 17.7,
    "raw_max": 16.2,
-   "min": 4.3,
+   "min": 4.0,
    "raw_min": 6.8,
-   "rain_prob": 5,
-   "rain_mm": 0.1,
-   "gust": 37,
+   "rain_prob": 2,
+   "rain_mm": 0.0,
+   "gust": 36,
    "raw_gust": 27
   },
   {
@@ -67,7 +75,7 @@
    "raw_max": 17.2,
    "min": 6.9,
    "raw_min": 8.9,
-   "rain_prob": 4,
+   "rain_prob": 2,
    "rain_mm": 0.0,
    "gust": 35,
    "raw_gust": 25
@@ -76,10 +84,10 @@
    "date": "2026-12-29",
    "max": 16.9,
    "raw_max": 15.2,
-   "min": 5.9,
+   "min": 6.1,
    "raw_min": 8.3,
-   "rain_prob": 3,
-   "rain_mm": 0.0,
+   "rain_prob": 2,
+   "rain_mm": 0.1,
    "gust": 34,
    "raw_gust": 24
   },
@@ -87,10 +95,10 @@
    "date": "2026-12-30",
    "max": 15.7,
    "raw_max": 14.3,
-   "min": 5.2,
+   "min": 5.4,
    "raw_min": 7.5,
-   "rain_prob": 6,
-   "rain_mm": 0.1,
+   "rain_prob": 9,
+   "rain_mm": 0.2,
    "gust": 23,
    "raw_gust": 16
   },
@@ -100,54 +108,63 @@
    "raw_max": 13.7,
    "min": 6.7,
    "raw_min": 8.3,
-   "rain_prob": 5,
+   "rain_prob": 3,
    "rain_mm": 0.2,
-   "gust": 63,
+   "gust": 62,
    "raw_gust": 58
   },
   {
    "date": "2027-01-01",
    "max": 14.5,
    "raw_max": 13.0,
-   "min": 6.3,
+   "min": 6.1,
    "raw_min": 7.7,
-   "rain_prob": 3,
+   "rain_prob": 2,
    "rain_mm": 0.0,
-   "gust": 50,
+   "gust": 48,
    "raw_gust": 42
   },
   {
    "date": "2027-01-02",
-   "max": 13.8,
+   "max": 13.9,
    "raw_max": 12.3,
-   "min": 5.6,
+   "min": 5.2,
    "raw_min": 7.0,
-   "rain_prob": 5,
-   "rain_mm": 0.1,
-   "gust": 31,
+   "rain_prob": 3,
+   "rain_mm": 0.0,
+   "gust": 30,
    "raw_gust": 23
   }
  ],
  "use": true,
  "hourly": {
   "pairs": 107,
-  "need": 720
+  "need": 720,
+  "rain_hours": 0
  },
  "rain": {
-  "brier_ia": 0.075,
+  "brier_ia": 0.071,
   "brier_models": 0.095,
   "mae_mm_ia": 1.02,
   "mae_mm_models": 1.26,
   "test_days": 120,
   "rain_days": 14,
-  "use": true
+  "use": true,
+  "method": "regresión",
+  "methods": {
+   "regresión": 0.071
+  }
  },
  "gust": {
-  "mae_ia": 6.8,
+  "mae_ia": 6.2,
   "mae_best": 6.9,
   "best": "Météo-France",
   "test_days": 60,
-  "use": true
+  "use": true,
+  "method": "regresión",
+  "methods": {
+   "regresión": 6.21
+  }
  },
- "updated": "2026-12-26T02:04:13+00:00"
+ "updated": "2026-12-26T02:30:44+00:00"
 }
