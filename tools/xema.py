@@ -121,7 +121,7 @@ def secundarias(vm, est, ahora):
         e = O.setdefault(cod, {"nom": (cerca.get(cod) or {}).get("nom", cod), "km": (cerca.get(cod) or {}).get("km"), "tdays": {}})
         if ayer.isoformat() in e["tdays"]:
             continue
-        temps, lluvia = [], 0.0
+        temps, lluvia, tiempos_t = [], 0.0, []
         for f in sorted({ayer, ayer + timedelta(days=1)}):
             if f > loc.date():
                 continue
@@ -137,11 +137,13 @@ def secundarias(vm, est, ahora):
                         if l.get("valor") is None or l.get("estat") in ("N", "T") or fecha(l["data"]).astimezone(TZ).date() != ayer:
                             continue
                         if campo == "temp":
-                            temps.append(l["valor"])
+                            temps.append(l["valor"]); tiempos_t.append(l["data"])
                         elif campo == "rain":
                             lluvia += l["valor"]
         if len(temps) >= 40:  # al menos 20 h de las 24
-            e["tdays"][ayer.isoformat()] = {"tmax": max(temps), "tmin": min(temps), "rain": round(lluvia, 1)}
+            i_mx, i_mn = temps.index(max(temps)), temps.index(min(temps))
+            e["tdays"][ayer.isoformat()] = {"tmax": max(temps), "tmin": min(temps), "rain": round(lluvia, 1), "n": len(temps),
+                                            "t_max": tiempos_t[i_mx], "t_min": tiempos_t[i_mn]}
             print("Secundaria", e["nom"], ayer, e["tdays"][ayer.isoformat()])
         e["tdays"] = dict(sorted(e["tdays"].items())[-800:])
     est["ultima_sec"] = loc.date().isoformat()
