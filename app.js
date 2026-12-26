@@ -354,9 +354,12 @@
         if (Math.abs(b) >= 0.5) {
           var idx = hourIndex(h, d.current), today = String(h.time[idx]).slice(0, 10), mx = -99, mn = 99;
           BIAS = { v: b, n: diffs.length };
+          /* cuánto dura la diferencia: aprendido por la IA (con calma o con viento) o, si no, se diluye en 12 h */
+          var pc = MOS && MOS.persist && MOS.persist.use ? MOS.persist[(STN.wind != null && STN.wind >= 10) ? 'wind' : 'calm'] : null;
+          BIAS.learned = !!pc;
           for (i = idx; i < t.length; i++) {
-            var f = Math.max(0, 1 - (i - idx) / 12);
-            if (f <= 0) { break; }
+            var kL = i - idx, f = pc ? (kL === 0 ? 1 : (kL <= 12 ? pc[kL - 1] : 0)) : Math.max(0, 1 - kL / 12);
+            if (kL > 12 || (!pc && f <= 0)) { break; }
             t[i] = Math.round((raw[i] + b * f) * 10) / 10;
             if (a && a[i] != null) { a[i] = Math.round((aBase[i] + b * f) * 10) / 10; }
           }
@@ -606,11 +609,28 @@
     if (!hy) { return ''; }
     var out = '';
     if (hy.temp) { out += '<li>Por horas, temperatura: ' + fmtNum(hy.temp.mae_best, 1) + '° → <b>' + fmtNum(hy.temp.mae_mos, 1) + '°</b>' + (hy.temp.use ? '' : ' (no mejora, no se aplica)') + '</li>'; }
+    var ps = MOS && MOS.persist;
+    if (ps && ps.mae_ia != null) { out += '<li>Ajuste de las próximas 12 h con lo medido: error ' + fmtNum(ps.mae_rule, 1) + '° → <b>' + fmtNum(ps.mae_ia, 1) + '°</b>' + (ps.use ? ' (aprendido)' : ' (no mejora la regla fija)') + '</li>'; }
+    else if (ps) { out += '<li>Ajuste de las próximas horas: aprendiendo cuánto dura el error (' + Math.round(ps.samples / 24) + ' de 30 días)</li>'; }
     if (hy.gust) { out += '<li>Por horas, rachas: ' + fmtNum(hy.gust.mae_best, 1) + ' → <b>' + fmtNum(hy.gust.mae_mos, 1) + ' km/h</b>' + (hy.gust.use ? '' : ' (no mejora, no se aplica)') + '</li>'; }
     if (hy.rain) { out += '<li>Por horas, lluvia: ' + (hy.rain.use ? 'acierta un ' + Math.round(100 * (1 - hy.rain.mae_mos / Math.max(0.001, hy.rain.mae_best))) + ' % mejor que los modelos' : 'no mejora, no se aplica') + '</li>'; }
     else if (hy.temp && hy.rain_hours != null) { out += '<li>Por horas, lluvia: aprendiendo (' + hy.rain_hours + ' de 40 horas de lluvia medidas)</li>'; }
     if (hy.wind) { out += '<li>Por horas, viento: ' + fmtNum(hy.wind.mae_best, 1) + ' → <b>' + fmtNum(hy.wind.mae_mos, 1) + ' km/h</b>' + (hy.wind.use ? '' : ' (no mejora, no se aplica)') + '</li>'; }
     if (!hy.temp && !hy.wind) { out += '<li>Por horas: aprendiendo (' + Math.round((hy.pairs || 0) / 24) + ' de ' + Math.round((hy.need || 720) / 24) + ' días de datos)</li>'; }
+    return out;
+  }
+  /* acierto real (no en la prueba) de la lluvia y las rachas: IA frente al modelo sin corregir */
+  function liveRainGustHtml() {
+    var st = VERIF && VERIF.stats, m = st && st.m0, p = st && st.p0, out = '';
+    if (!m || !p) { return ''; }
+    if (m.brier != null && p.brier != null && m.n_rain >= 5) {
+      var g = p.brier > 0 ? Math.round(100 * (1 - m.brier / p.brier)) : 0;
+      out += '<li>En uso real, lluvia (' + m.n_rain + ' días): la probabilidad de la IA acierta ' + (g >= 0 ? 'un ' + g + ' % más' : 'un ' + (-g) + ' % menos') + ' que la del modelo</li>';
+    }
+    if (m.mae_gust != null && p.mae_gust != null && m.n_gust >= 5) {
+      out += '<li>En uso real, rachas (' + m.n_gust + ' días): error ±' + Math.round(p.mae_gust) + ' km/h del modelo → <b>±' + Math.round(m.mae_gust) + ' km/h</b> con IA</li>';
+    }
+    if (!out && (m.n || 0) < 5) { out = '<li class="dim">El acierto real de la lluvia y las rachas aparecerá tras 5 días</li>'; }
     return out;
   }
   function rainGustIaHtml() {
@@ -637,6 +657,7 @@
       (mx.method ? '<li>Método elegido en la prueba: ' + esc(mx.method === 'media' ? 'media de regresión y árboles de decisión' : (mx.method === 'árboles' ? 'árboles de decisión' : 'regresión')) + '</li>' : '') +
       '<li>Prueba con los últimos ' + mx.test_days + ' días: error de la máxima ' + fmtNum(mx.mae_best, 1) + '° → <b>' + fmtNum(mx.mae_mos, 1) + '°</b>, de la mínima ' + fmtNum(mn.mae_best, 1) + '° → <b>' + fmtNum(mn.mae_mos, 1) + '°</b> (frente al mejor modelo solo)</li>' +
       (live && live.n >= 3 ? '<li>En uso real, últimos ' + live.n + ' días: ±' + fmtNum(live.mae_max, 1) + '° en la máxima y ±' + fmtNum(live.mae_min, 1) + '° en la mínima</li>' : '') +
+      liveRainGustHtml() +
       (MOS.use ? '' : '<li>Ahora no mejora a los modelos, así que no se aplica</li>') + hourlyIaHtml() + rainGustIaHtml() + compareHtml() + '</ul>';
   }
   function verifHtml() {
@@ -1923,7 +1944,7 @@
   function activeAlerts() {
     var out = [], n = now();
     if (!isHome) { return out; }
-    var all = (AL && AL.alerts ? AL.alerts : []).concat(MC && MC.alerts && Date.now() - new Date(MC.updated).getTime() < 10 * 3600000 ? MC.alerts : []);
+    var all = (AL && AL.alerts ? AL.alerts : []).concat(MC && MC.alerts && Date.now() - new Date(MC.updated).getTime() < 30 * 3600000 ? MC.alerts : []);
     for (var i = 0; i < all.length; i++) {
       var a = all[i];
       if (LEVEL_RANK[a.level] && new Date(a.expires) > n) { out.push(a); }
@@ -3049,7 +3070,7 @@
       t = AL && AL.updated ? new Date(AL.updated).getTime() : 0;
       r += stRow('Avisos AEMET', t && n - t < 3 * 3600000 ? true : false, agoTxt(t));
       t = MC && MC.updated ? new Date(MC.updated).getTime() : 0;
-      r += stRow('Avisos Meteocat', t && n - t < 10 * 3600000 ? true : null, t ? agoTxt(t) : 'sin clave');
+      r += stRow('Avisos Meteocat', t && n - t < 30 * 3600000 ? true : null, t ? agoTxt(t) : 'sin clave');
       r += stRow('Historial estación', HIST ? true : null, HIST && HIST.days ? Object.keys(HIST.days).length + ' días' : 'sin datos');
       t = EXT && EXT.updated ? new Date(EXT.updated).getTime() : 0;
       r += stRow('Récords oficiales', EXT ? true : null, t ? agoTxt(t) : (EXT ? 'cargados' : 'sin datos'));

@@ -199,6 +199,15 @@ def main():
     if len(sys.argv) < 2 and ult and ahora - fecha(ult) < timedelta(minutes=CADA - 3):
         print("XEMA consultada hace poco; se espera para no gastar consultas")
         return
+    # se consulta justo cuando ya debería estar publicada una lectura nueva (Meteocat publica con retraso):
+    # el retraso se aprende de las consultas anteriores (el menor visto ≈ lo que tarda en publicar)
+    lags = est.get("lags") or []
+    ul = est.get("ultima_lectura")
+    if len(sys.argv) < 2 and ul and len(lags) >= 5 and ult and ahora - fecha(ult) < timedelta(minutes=CADA + 40):
+        espera = fecha(ul) + timedelta(minutes=30 + min(lags))
+        if ahora < espera:
+            print("XEMA: la próxima lectura se publicará hacia las", espera.strftime("%H:%MZ"), "; se espera")
+            return
     try:
         if len(sys.argv) > 1:  # prueba local: python tools/xema.py dia.json  (necesita meteocat_estado.json con estacion y vars)
             datos = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -224,7 +233,7 @@ def main():
             vm = variables(est)
             rellenar_dias(st, vm, est, ahora)
             secundarias(vm, est, ahora)
-            d = ahora
+            d = ahora - timedelta(minutes=75)  # el día de la última lectura publicada (evita pedir un día aún vacío a las 00 UTC)
             datos = pedir("/estacions/mesurades/%s/%04d/%02d/%02d" % (st["codi"], d.year, d.month, d.day), est)
             est["ultima_xema"] = ahora.replace(microsecond=0).isoformat()
     finally:
@@ -246,6 +255,15 @@ def main():
         print("La XEMA no devolvió lecturas")
         return
     tiempos = sorted(por_t, key=fecha)
+    if len(sys.argv) < 2 and tiempos:
+        ultima = fecha(tiempos[-1])
+        if not est.get("ultima_lectura") or ultima > fecha(est["ultima_lectura"]):
+            est["lags"] = (est.get("lags") or [])[-29:] + [round((ahora - ultima).total_seconds() / 60)]
+        else:
+            est["consultas_sin_novedad"] = est.get("consultas_sin_novedad", 0) + 1
+        est["ultima_lectura"] = ultima.isoformat()
+        guardar_estado(est)
+        print("XEMA: última lectura", ultima.strftime("%H:%MZ"), "· retraso al consultar", round((ahora - ultima).total_seconds() / 60), "min · retrasos vistos", est["lags"][-8:])
     hoy = ahora.astimezone(TZ).date()
 
     def conv(r):

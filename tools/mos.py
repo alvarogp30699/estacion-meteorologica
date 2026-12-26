@@ -505,6 +505,55 @@ def main():
         if e_ia < base:
             horas_mod[que] = f_fin
 
+    # Cuánto dura el error del modelo: si ahora la estación mide X° más que el modelo, ¿cuánto de esa
+    # diferencia sigue dentro de 1, 2… 12 horas? Se aprende por separado con calma y con viento.
+    try:
+        def err(k):
+            o = A.get(k); e = prev_h.get(k)
+            if not o or o.get("temp") is None or not e:
+                return None
+            ts = [v for v in e["t"] if v is not None]
+            return o["temp"] - sum(ts) / len(ts) if ts else None
+        claves = sorted(k for k in A if k in prev_h)
+        muestras = []  # (clave, régimen, e0, [e1..e12])
+        for k in claves:
+            t0 = datetime.fromisoformat(k.replace("Z", "+00:00"))
+            e0s = [err((t0 - timedelta(hours=j)).strftime("%Y-%m-%dT%H:00Z")) for j in range(3)]
+            e0s = [x for x in e0s if x is not None]
+            if len(e0s) < 2:
+                continue
+            e0 = sum(e0s) / len(e0s)
+            w0 = A[k].get("wind")
+            futs = [err((t0 + timedelta(hours=L)).strftime("%Y-%m-%dT%H:00Z")) for L in range(1, 13)]
+            muestras.append((k, "calm" if (w0 is None or w0 < 10) else "wind", e0, futs))
+        res["persist"] = {"samples": len(muestras), "need": 24 * 30}
+        if len(muestras) >= 24 * 30:
+            npr = 24 * 14
+            ent, pru = muestras[:-npr], muestras[-npr:]
+            def coefs(lista):
+                c = {}
+                for reg in ("calm", "wind"):
+                    fila = []
+                    for L in range(12):
+                        num = sum(m[2] * m[3][L] for m in lista if m[1] == reg and m[3][L] is not None)
+                        den = sum(m[2] * m[2] for m in lista if m[1] == reg and m[3][L] is not None)
+                        fila.append(round(max(0.0, min(1.2, num / den)), 2) if den > 1 else round(max(0.0, 1 - (L + 1) / 12), 2))
+                    c[reg] = fila
+                return c
+            ce = coefs(ent)
+            e_ia, e_reg, n_ = 0.0, 0.0, 0
+            for m in pru:
+                for L in range(12):
+                    if m[3][L] is None:
+                        continue
+                    e_ia += abs(m[3][L] - ce[m[1]][L] * m[2]); e_reg += abs(m[3][L] - max(0, 1 - (L + 1) / 12) * m[2]); n_ += 1
+            if n_:
+                res["persist"].update(coefs(muestras))
+                res["persist"].update({"mae_ia": round(e_ia / n_, 2), "mae_rule": round(e_reg / n_, 2), "use": e_ia < e_reg})
+                print("Persistencia del error:", res["persist"])
+    except Exception as e:
+        print("Persistencia falló:", e)
+
     print("Temperatura lista", round(__import__("time").time() - T0), "s")
     # IA de lluvia (¿llueve ≥ 1 mm? y cuánto) y de rachas máximas, con lo medido día a día
     lluvia_mod, racha_mod = None, None
