@@ -1695,19 +1695,19 @@
     if (cfg.demo) { renderSea({ current: { sea_surface_temperature: 19.2, wave_height: 0.6, wave_direction: 95 } }); return; }
     var sla = isHome ? cfg.seaLat : cfg.lat, slo = isHome ? cfg.seaLon : cfg.lon;
     if (cfg.boyaUrl && kmBetween({ lat: cfg.lat, lon: cfg.lon }, { lat: 41.0763, lon: 1.3469 }) < 45) {
-      getJSON(cfg.boyaUrl + '?t=' + Math.floor(Date.now() / 600000), function (b) { BOYA = b; if (SEA_LAST) { renderSea(SEA_LAST); } }, function () { BOYA = null; });
+      getJSON(cfg.boyaUrl + '?t=' + Math.floor(Date.now() / 600000), function (b) { BOYA = b; renderSea(SEA_LAST || { current: {} }); }, function () { BOYA = null; });
     } else { BOYA = null; }
     $('sea').innerHTML = '--'; setSub('sea-s', '&nbsp;', '');
     var url = 'https://marine-api.open-meteo.com/v1/marine?latitude=' + sla + '&longitude=' + slo +
       '&current=wave_height,wave_direction,sea_surface_temperature&timezone=' + encodeURIComponent(TZ);
-    getJSON(url, renderSea, function () { /* se mantiene el último dato */ });
+    /* si el modelo del mar no responde, se pinta igualmente lo de la boya (o lo último que hubiera) */
+    getJSON(url, renderSea, function () { renderSea(SEA_LAST || { current: {} }); });
   }
   var SEA_LAST = null;
   function boyaFresh(t, h) { return t && Date.now() - new Date(t).getTime() < (h || 6) * 3600000; }
   function renderSea(d) {
-    var c = d && d.current;
-    if (!c) { return; }
-    SEA_LAST = d;
+    var c = (d && d.current) || {};
+    if (d && d.current && d.current.sea_surface_temperature != null) { SEA_LAST = d; }
     var b = BOYA, bt = b && b.temp != null && boyaFresh(b.time), bw = b && b.wave_h != null && boyaFresh(b.wave_time);
     /* lo medido en la boya de Tarragona manda; lo del modelo se marca */
     $('sea').innerHTML = bt ? fmtNum(b.temp, 1) + '° <span class="u">agua · boya</span>' :
