@@ -15,7 +15,7 @@ concurrency:
 jobs:
   avisos:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Avisos (MeteoAlarm, sin clave)
@@ -69,10 +69,10 @@ jobs:
         run: python3 tools/archivo_horas.py
       - name: Corrección automática de la previsión (MOS, una vez al día)
         continue-on-error: true
-        timeout-minutes: 14
+        timeout-minutes: 18
         env:
           MOS_FORZAR: ${{ vars.MOS_FORZAR }}
-        run: python3 tools/mos.py
+        run: python3 -u tools/mos.py
       - name: Detección automática de sensores raros
         continue-on-error: true
         timeout-minutes: 1
