@@ -819,3 +819,9 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
 @media (max-width: 900px) and (min-height: 561px) {
   #app.wide #row3, #app.evening #row3 { display: -webkit-flex !important; display: flex !important; }
 }
+
+/* PC y pantallas altas: hay sitio de sobra, Mar y Sol se ven también con aviso o por la tarde
+   (la tablet de 800 px de alto los sigue ocultando para que no se corte nada) */
+@media (min-width: 901px) and (min-height: 861px) {
+  #app.wide #row3, #app.evening #row3 { display: -webkit-flex !important; display: flex !important; }
+}
