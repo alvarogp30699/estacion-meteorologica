@@ -45,6 +45,7 @@
     boyaUrl: def(C.boyaUrl, 'boya.json'),
     verifUrl: def(C.verifUrl, 'verificacion.json'),
     mosUrl: def(C.mosUrl, 'mos.json'),
+    calidadUrl: def(C.calidadUrl, 'calidad.json'),
     keyExpiry: def(C.keyExpiry, { 'Meteocat': '2027-12-14' }),
     extUrl: def(C.extUrl, 'extremos.json'),
     alertsUrl: def(C.alertsUrl, 'avisos.json'),
@@ -227,6 +228,36 @@
   /* Compara las últimas horas medidas en la estación con lo que decía el modelo a esas horas
      y corrige las próximas 12 h con esa diferencia (se va diluyendo hasta desaparecer). */
   var BIAS = null, MOS = null, MOS_ON = false, MOS_H = false, MOS_W = false;
+  /* IA de lluvia (probabilidad y mm por día) y de rachas máximas, si han demostrado mejorar */
+  var MOS_R = false, MOS_G = false, CALIDAD = null;
+  function mosRainGust(d) {
+    var dl = d.daily, h = d.hourly, i, j;
+    MOS_R = false; MOS_G = false;
+    if (!dl) { return; }
+    if (!dl._rawP) { dl._rawP = (dl.precipitation_probability_max || []).slice(); dl._rawS = (dl.precipitation_sum || []).slice(); dl._rawG = (dl.wind_gusts_10m_max || []).slice(); }
+    if (h && h.wind_gusts_10m && !h._rawHG) { h._rawHG = h.wind_gusts_10m.slice(); }
+    if (dl.precipitation_probability_max) { dl.precipitation_probability_max = dl._rawP.slice(); }
+    if (dl.precipitation_sum) { dl.precipitation_sum = dl._rawS.slice(); }
+    if (dl.wind_gusts_10m_max) { dl.wind_gusts_10m_max = dl._rawG.slice(); }
+    if (h && h._rawHG) { h.wind_gusts_10m = h._rawHG.slice(); }
+    if (!isHome || !MOS || !MOS.days) { return; }
+    var useR = MOS.rain && MOS.rain.use, useG = MOS.gust && MOS.gust.use;
+    for (i = 0; i < MOS.days.length; i++) {
+      var m = MOS.days[i], di = dl.time.indexOf(m.date);
+      if (di < 0) { continue; }
+      if (useR && m.rain_prob != null && dl.precipitation_probability_max) { dl.precipitation_probability_max[di] = m.rain_prob; MOS_R = true; }
+      if (useR && m.rain_mm != null && dl.precipitation_sum) { dl.precipitation_sum[di] = m.rain_mm; }
+      if (useG && m.gust != null && dl.wind_gusts_10m_max) {
+        var raw = dl._rawG[di];
+        dl.wind_gusts_10m_max[di] = m.gust; MOS_G = true;
+        /* las rachas de cada hora de ese día, en la misma proporción */
+        if (h && h._rawHG && raw > 0) {
+          var f = Math.max(0.4, Math.min(2, m.gust / raw));
+          for (j = 0; j < h.time.length; j++) { if (String(h.time[j]).slice(0, 10) === m.date) { h.wind_gusts_10m[j] = Math.round(h._rawHG[j] * f); } }
+        }
+      }
+    }
+  }
   /* viento por horas corregido por la IA (si ha demostrado mejorar) */
   function mosWind(d) {
     var h = d.hourly, i;
@@ -342,6 +373,7 @@
   function renderWeather(d) {
     try { applyBias(d); } catch (eB) { BIAS = null; }
     try { mosWind(d); } catch (eW) { MOS_W = false; }
+    try { mosRainGust(d); } catch (eG) { MOS_R = false; MOS_G = false; }
     W = d;
     var cur = d.current, h = d.hourly, dl = d.daily;
     var w = wmo(cur.weather_code, cur.is_day);
@@ -558,6 +590,15 @@
     if (!hy.temp && !hy.wind) { out += '<li>Por horas: aprendiendo (' + Math.round((hy.pairs || 0) / 24) + ' de ' + Math.round((hy.need || 720) / 24) + ' días de datos)</li>'; }
     return out;
   }
+  function rainGustIaHtml() {
+    var out = '', r = MOS && MOS.rain, g = MOS && MOS.gust;
+    if (r) {
+      var mejora = r.brier_models > 0 ? Math.round(100 * (1 - r.brier_ia / r.brier_models)) : 0;
+      out += '<li>Lluvia: ' + (r.use ? 'la probabilidad acierta un ' + mejora + ' % mejor que la de los modelos' : 'no mejora a los modelos, no se aplica') + ' (prueba con ' + r.test_days + ' días, ' + r.rain_days + ' de lluvia)</li>';
+    }
+    if (g) { out += '<li>Rachas máximas: error ' + Math.round(g.mae_best) + ' → <b>' + Math.round(g.mae_ia) + ' km/h</b>' + (g.use ? '' : ' (no mejora, no se aplica)') + '</li>'; }
+    return out;
+  }
   function compareHtml() {
     var c = MOS && MOS.compare, e = c && c.error;
     if (!e) { return '<li class="dim">Cada noche probará aprender con Reus o con Tarragona en cuanto haya 60 días de Tarragona, y usará la que más acierte</li>'; }
@@ -572,7 +613,7 @@
       '<li>Aprende de ' + MOS.n + ' días comparando lo que preveían 4 modelos con lo medido en ' + esc(MOS.station || 'la estación') + '; se reentrena cada noche</li>' +
       '<li>Prueba con los últimos ' + mx.test_days + ' días: error de la máxima ' + fmtNum(mx.mae_best, 1) + '° → <b>' + fmtNum(mx.mae_mos, 1) + '°</b>, de la mínima ' + fmtNum(mn.mae_best, 1) + '° → <b>' + fmtNum(mn.mae_mos, 1) + '°</b> (frente al mejor modelo solo)</li>' +
       (live && live.n >= 3 ? '<li>En uso real, últimos ' + live.n + ' días: ±' + fmtNum(live.mae_max, 1) + '° en la máxima y ±' + fmtNum(live.mae_min, 1) + '° en la mínima</li>' : '') +
-      (MOS.use ? '' : '<li>Ahora no mejora a los modelos, así que no se aplica</li>') + hourlyIaHtml() + compareHtml() + '</ul>';
+      (MOS.use ? '' : '<li>Ahora no mejora a los modelos, así que no se aplica</li>') + hourlyIaHtml() + rainGustIaHtml() + compareHtml() + '</ul>';
   }
   function verifHtml() {
     var st = VERIF && VERIF.stats && VERIF.stats.p0;
@@ -590,6 +631,7 @@
     if (cfg.demo) { HIST = demoHist(); EXT = demoExt(); renderRecord(); return; }
     if (cfg.extUrl) { getJSON(cfg.extUrl + '?t=' + Math.floor(Date.now() / 3600000), function (d) { if (d && d.rec) { EXT = d; renderRecord(); } }, function () { /* sin récords */ }); }
     loadMos();
+    if (cfg.calidadUrl) { getJSON(cfg.calidadUrl + '?t=' + Math.floor(Date.now() / 900000), function (c) { CALIDAD = c; }, function () { /* nada */ }); }
     if (cfg.verifUrl) { getJSON(cfg.verifUrl + '?t=' + Math.floor(Date.now() / 3600000), function (d) { VERIF = d; }, function () { /* sin verificación */ }); }
     if (!cfg.histUrl) { return; }
     getJSON(cfg.histUrl + '?t=' + Math.floor(Date.now() / 600000), function (d) {
@@ -1700,6 +1742,8 @@
     if (!bx && !ba && freshObs(STN_X) && freshObs(STN_A) && Math.abs(STN_X.temp - STN_A.temp) > 8) {
       QC.push('Tarragona y Reus difieren ' + fmtNum(Math.abs(STN_X.temp - STN_A.temp), 1) + '°: revisar');
     }
+    /* lo que detecta el análisis automático (comportamiento habitual entre estaciones) */
+    if (CALIDAD && CALIDAD.flags) { for (var cf = 0; cf < CALIDAD.flags.length; cf++) { QC.push(esc(CALIDAD.flags[cf])); } }
     /* pluviómetro de Reus: días con lluvia en Tarragona que Reus dejó en 0 o sin dato */
     if (HIST && HIST.days) {
       var lim = dkey(new Date(Date.now() - 21 * 86400000)), mal = [];
@@ -2990,6 +3034,8 @@
     r += stRow('Radar', obsFrames.length ? age <= cfg.radarStaleMin : false, obsFrames.length ? 'imagen de hace ' + age + ' min' : 'sin imágenes');
     if (BAT) { r += stRow('Batería', BAT.charging ? (BAT.level >= cfg.batteryHigh ? null : true) : (BAT.level > cfg.batteryWarn ? null : false), BAT.level + ' % · ' + (BAT.charging ? 'cargando' : 'sin cargar')); }
     if (BOYA) { r += stRow('Boya de Tarragona', boyaFresh(BOYA.time) ? true : null, BOYA.time ? agoTxt(new Date(BOYA.time).getTime()) : 'sin datos', boyaFresh(BOYA.time) ? 'agua ' + fmtNum(BOYA.temp, 1) + '°' + (BOYA.wave_h != null && boyaFresh(BOYA.wave_time) ? ' · olas ' + fmtNum(BOYA.wave_h, 1) + ' m' : ' · olas del modelo') : 'se usa el modelo'); }
+    if (MOS && (MOS.rain || MOS.gust)) { r += stRow('IA de lluvia y rachas', MOS_R || MOS_G ? true : null, (MOS_R ? 'lluvia' : '') + (MOS_R && MOS_G ? ' y ' : '') + (MOS_G ? 'rachas' : '') + (MOS_R || MOS_G ? ' activa' : 'sin aplicar')); }
+    if (CALIDAD && CALIDAD.info) { r += stRow('Detección de fallos', true, CALIDAD.info.temp_aprendiendo ? 'aprendiendo lo normal' : 'vigilando', CALIDAD.info.temp_pares ? CALIDAD.info.temp_pares + ' horas comparadas' : ''); }
     if (MOS && MOS.hourly) { r += stRow('IA por horas', MOS_H || MOS_W ? true : null, (MOS_H ? 'temperatura' : '') + (MOS_H && MOS_W ? ' y ' : '') + (MOS_W ? 'viento' : '') + (MOS_H || MOS_W ? ' activa' : 'aprendiendo'), MOS.hourly.temp ? '' : Math.round((MOS.hourly.pairs || 0) / 24) + ' de ' + Math.round((MOS.hourly.need || 720) / 24) + ' días'); }
     var ke = cfg.keyExpiry || {};
     for (var kn in ke) { if (ke.hasOwnProperty(kn)) { var kd = Math.ceil((new Date(ke[kn] + 'T00:00:00').getTime() - Date.now()) / 86400000); r += stRow('Clave ' + kn, kd > 30 ? true : (kd > 0 ? null : false), 'caduca ' + ke[kn].split('-').reverse().join('/'), kd > 0 ? 'quedan ' + kd + ' días' : 'caducada'); } }
