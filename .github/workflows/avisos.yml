@@ -69,7 +69,7 @@ jobs:
         run: python3 tools/archivo_horas.py
       - name: Corrección automática de la previsión (MOS, una vez al día)
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 14
         env:
           MOS_FORZAR: ${{ vars.MOS_FORZAR }}
         run: python3 tools/mos.py
@@ -127,7 +127,7 @@ jobs:
                   subprocess.run(["git", "checkout", "HEAD", "--", f])
                   print("Sin cambios:", f)
           PY
-          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json mos.json calidad.json verificacion.json datos/horas_aemet.json datos/horas_meteocat.json datos/meteocat_otras.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
+          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json mos.json calidad.json verificacion.json datos/prevision_archivo.json datos/horas_aemet.json datos/horas_meteocat.json datos/meteocat_otras.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
           git config user.name "avisos-bot"
           git config user.email "avisos-bot@users.noreply.github.com"

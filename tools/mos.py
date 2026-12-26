@@ -24,7 +24,7 @@ LAMBDA = 3.0     # regularización
 
 def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "estacion-meteorologica (uso personal)"})
-    with urllib.request.urlopen(req, timeout=90) as r:
+    with urllib.request.urlopen(req, timeout=60) as r:
         return json.load(r)
 
 
@@ -205,6 +205,8 @@ def main():
         print("MOS: se entrena a partir de las 5:00")
         return
 
+    global T0
+    T0 = __import__("time").time()
     H = json.load(open("historial.json", encoding="utf-8"))
     obs = {d: v for d, v in H["days"].items()
            if v.get("tmax") is not None and v.get("tmin") is not None and (v.get("src") == "aemet" or (v.get("n") or 0) >= 22)}
@@ -239,18 +241,46 @@ def main():
     fin = loc.date() - timedelta(days=1)
     variables = [v + "_previous_day1" for v in ("temperature_2m", "cloud_cover", "wind_speed_10m", "precipitation",
                                                  "wind_gusts_10m", "wind_direction_10m")]
-    prevision, prev_h = {}, {}
+    # caché en datos/: cada noche solo se descargan los días nuevos (y se rehacen los 3 últimos)
+    CACHE = os.path.join("datos", "prevision_archivo.json")
+    try:
+        C = json.load(open(CACHE, encoding="utf-8"))
+        if C.get("vars") != variables:
+            C = {}
+    except Exception:
+        C = {}
+    prevision = C.get("dias") or {}
+    prev_h = C.get("horas") or {}
+    if prevision:
+        ini = max(ini, date.fromisoformat(max(prevision)) - timedelta(days=3))
     a = ini
     while a <= fin:
-        b = min(a + timedelta(days=120), fin)
-        try:
-            h = horarias("https://previous-runs-api.open-meteo.com/v1/forecast", variables,
-                         {"start_date": a.isoformat(), "end_date": b.isoformat()})
-            prevision.update(por_dia(h, "_previous_day1"))
-            prev_h.update(por_hora(h, "_previous_day1"))
-        except Exception as e:
-            print("Fallo del archivo de previsiones", a, b, ":", e)
+        b = min(a + timedelta(days=90), fin)
+        for intento in (1, 2):
+            try:
+                h = horarias("https://previous-runs-api.open-meteo.com/v1/forecast", variables,
+                             {"start_date": a.isoformat(), "end_date": b.isoformat()})
+                print("Archivo de previsiones", a, b, "descargado", round(__import__("time").time() - T0), "s")
+                prevision.update(por_dia(h, "_previous_day1"))
+                prev_h.update(por_hora(h, "_previous_day1"))
+                break
+            except Exception as e:
+                print("Fallo del archivo de previsiones", a, b, "(intento %d):" % intento, e)
         a = b + timedelta(days=1)
+    # se guardan las horas solo de los últimos 400 días (son las que sirven para la IA por horas)
+    lim_h = (ahora - timedelta(days=400)).strftime("%Y-%m-%dT%H:00Z")
+    utiles = set()
+    for f in ("horas_aemet.json", "horas_meteocat.json"):
+        try:
+            utiles.update(json.load(open(os.path.join("datos", f), encoding="utf-8")).keys())
+        except Exception:
+            pass
+    # solo se guardan las horas en las que hay algo medido con lo que comparar
+    prev_h_guardar = {k: v for k, v in prev_h.items() if k >= lim_h and k in utiles}
+    os.makedirs("datos", exist_ok=True)
+    with open(CACHE, "w", encoding="utf-8") as fo:
+        json.dump({"vars": variables, "dias": {d: {m: {k2: (round(v2, 2) if isinstance(v2, float) else v2) for k2, v2 in mv.items()} for m, mv in dv.items()} for d, dv in prevision.items()},
+                   "horas": prev_h_guardar}, fo, separators=(",", ":"))
     dias = sorted(d for d in prevision if d in obs)
     print("Días para aprender:", len(dias), "de", len(obs), "medidos")
     if len(dias) < 120:
@@ -352,6 +382,7 @@ def main():
         if m_ia < crudo[mejor]:
             horas_mod[que] = ajustar([r[1] for r in filas], [r[2] for r in filas])
 
+    print("Temperatura lista", round(__import__("time").time() - T0), "s")
     # IA de lluvia (¿llueve ≥ 1 mm? y cuánto) y de rachas máximas, con lo medido día a día
     lluvia_mod, racha_mod = None, None
     try:
@@ -401,6 +432,7 @@ def main():
     except Exception as e:
         print("IA de rachas falló:", e)
 
+    print("Lluvia y rachas listas", round(__import__("time").time() - T0), "s")
     # 2) previsión corregida para hoy y los próximos 7 días
     try:
         h = horarias("https://api.open-meteo.com/v1/forecast", ["temperature_2m", "cloud_cover", "wind_speed_10m", "precipitation",
