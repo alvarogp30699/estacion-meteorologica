@@ -140,6 +140,14 @@ def secundarias(vm, est, ahora):
                             temps.append(l["valor"]); tiempos_t.append(l["data"])
                         elif campo == "rain":
                             lluvia += l["valor"]
+        # control: si la máxima o la mínima se separan más de 6° de las de Tarragona ese día, el día no se guarda
+        try:
+            tg = (json.load(open(OUT, encoding="utf-8")).get("tdays") or {}).get(ayer.isoformat()) or {}
+        except Exception:
+            tg = {}
+        if temps and tg.get("tmin") is not None and (abs(min(temps) - tg["tmin"]) > 6 or abs(max(temps) - tg["tmax"]) > 6):
+            print("Secundaria", cod, ayer, "descartada: no cuadra con Tarragona", min(temps), max(temps), tg)
+            temps = []
         if len(temps) >= 40:  # al menos 20 h de las 24
             i_mx, i_mn = temps.index(max(temps)), temps.index(min(temps))
             e["tdays"][ayer.isoformat()] = {"tmax": max(temps), "tmin": min(temps), "rain": round(lluvia, 1), "n": len(temps),
