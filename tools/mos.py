@@ -554,6 +554,60 @@ def main():
     except Exception as e:
         print("Persistencia falló:", e)
 
+    # IA del mar: olas y temperatura del agua de la previsión frente a lo que midió la boya de Tarragona
+    try:
+        BO = json.load(open(os.path.join("datos", "horas_boya.json"), encoding="utf-8"))
+        MP = json.load(open(os.path.join("datos", "mar_prevision.json"), encoding="utf-8"))
+        def rasgos_mar(k, f, lead, var):
+            t = datetime.fromisoformat(k.replace("Z", "+00:00"))
+            doy = t.timetuple().tm_yday
+            x = [f[var], lead, math.sin(2 * math.pi * t.hour / 24), math.cos(2 * math.pi * t.hour / 24),
+                 math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)]
+            if var == "wh":
+                dr = f.get("wdir")
+                x += [math.sin(math.radians(dr)) if dr is not None else 0.0, math.cos(math.radians(dr)) if dr is not None else 0.0,
+                      f.get("wper") or 4.0]
+            return x
+        res["sea"] = {}
+        modelos_mar = {}
+        for var in ("wh", "sst"):
+            filas = []
+            for k in sorted(BO):
+                if k.startswith("_") or BO[k].get(var) is None or k not in MP:
+                    continue
+                for lead in (0, 1, 2):
+                    f = MP[k].get("d%d" % lead)
+                    if f and f.get(var) is not None:
+                        filas.append((k, rasgos_mar(k, f, lead, var), BO[k][var]))
+            dias_ = len({r[0][:10] for r in filas})
+            res["sea"][var] = {"days": dias_, "need": 30}
+            if dias_ < 30:
+                continue
+            npr = max(48, len(filas) // 5)
+            ent, pru = filas[:-npr], filas[-npr:]
+            f_fin, metodo, e_ia, _ = elegir(ent, pru, filas)
+            base = mae([r[1][0] for r in pru], [r[2] for r in pru])
+            res["sea"][var].update({"mae_ia": round(e_ia, 2), "mae_model": round(base, 2), "method": metodo, "use": e_ia < base})
+            print("Mar", var, res["sea"][var])
+            if e_ia < base:
+                modelos_mar[var] = f_fin
+        if modelos_mar:
+            ahora_k = ahora.strftime("%Y-%m-%dT%H:00Z")
+            res["sea_hours"] = []
+            for k in sorted(k2 for k2 in MP if not k2.startswith("_") and k2 >= ahora_k):
+                fila = {"t": k}
+                for lead in (0, 1, 2):
+                    f = MP[k].get("d%d" % lead)
+                    if not f:
+                        continue
+                    for var, fn in modelos_mar.items():
+                        if f.get(var) is not None and var not in fila:
+                            fila[var] = round(max(0.0, fn(rasgos_mar(k, f, lead, var))), 2)
+                    break
+                res["sea_hours"].append(fila)
+    except Exception as e:
+        print("IA del mar:", e)
+
     print("Temperatura lista", round(__import__("time").time() - T0), "s")
     # IA de lluvia (¿llueve ≥ 1 mm? y cuánto) y de rachas máximas, con lo medido día a día
     lluvia_mod, racha_mod = None, None

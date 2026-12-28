@@ -311,7 +311,7 @@ def main():
                                  "tmax": max(temps) if temps else None, "tmin": min(temps) if temps else None,
                                  "rain": round(sum(rains), 1) if rains else None, "hum": primero.get("hum"),
                                  "wind": primero.get("wind"), "gust": max(gusts) if gusts else None,
-                                 "medias": len(lst)}
+                                 "medias": len(lst), "dir": primero.get("dir"), "pres": primero.get("pres")}
     lista = sorted(horas.values(), key=lambda h: h["t"])
     lista = [h for h in lista if ahora - fecha(h["t"]) < timedelta(hours=26)]
 

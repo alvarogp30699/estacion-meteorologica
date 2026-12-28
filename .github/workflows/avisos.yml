@@ -63,6 +63,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         run: python3 tools/boya.py
+      - name: Previsión del mar del día (para la IA del mar)
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python3 tools/mar.py
       - name: Archivo horario de lo medido (para la IA por horas)
         continue-on-error: true
         timeout-minutes: 1
@@ -127,7 +131,7 @@ jobs:
                   subprocess.run(["git", "checkout", "HEAD", "--", f])
                   print("Sin cambios:", f)
           PY
-          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json mos.json calidad.json verificacion.json datos/prevision_archivo.json datos/horas_aemet.json datos/horas_meteocat.json datos/meteocat_otras.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
+          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json mos.json calidad.json verificacion.json datos/prevision_archivo.json datos/horas_aemet.json datos/horas_meteocat.json datos/meteocat_otras.json datos/horas_boya.json datos/mar_prevision.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
           git config user.name "avisos-bot"
           git config user.email "avisos-bot@users.noreply.github.com"

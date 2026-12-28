@@ -2,7 +2,7 @@
 """Acierto de la previsión: guarda cada día la máxima y mínima que prevé el modelo para hoy y mañana
 y, cuando el día ha pasado, la compara con lo medido en la estación (historial.json) → verificacion.json."""
 import json, os, urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 LAT = os.environ.get("LAT", "41.0765")
@@ -21,18 +21,22 @@ def main():
         V = {"days": {}}
     D = V["days"]
     # 1) previsión: una vez al día, a partir de las 6:00 (la que se ve por la mañana)
-    if loc.hour >= 6 and "p0" not in D.get(hoy.isoformat(), {}):
+    # se guarda lo previsto para hoy y los 6 días siguientes (p0…p6): así se sabe cuánto fiarse de la previsión a varios días
+    if loc.hour >= 6 and V.get("ultima_prev") != hoy.isoformat():
         url = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&daily=temperature_2m_max,temperature_2m_min,"
-               "precipitation_sum,precipitation_probability_max,wind_gusts_10m_max&forecast_days=2&timezone=Europe%%2FMadrid" % (LAT, LON))
+               "precipitation_sum,precipitation_probability_max,wind_gusts_10m_max&forecast_days=7&timezone=Europe%%2FMadrid" % (LAT, LON))
         try:
             with urllib.request.urlopen(url, timeout=30) as r:
                 d = json.load(r)["daily"]
-            for i, lead in ((0, "p0"), (1, "p1")):
-                k = d["time"][i]
+            for i in range(min(7, len(d["time"]))):
+                k, lead = d["time"][i], "p%d" % i
+                if lead in D.get(k, {}):
+                    continue
                 D.setdefault(k, {})[lead] = {"max": d["temperature_2m_max"][i], "min": d["temperature_2m_min"][i],
                                              "rain": d["precipitation_sum"][i],
-                                             "prob": d.get("precipitation_probability_max", [None, None])[i],
-                                             "gust": d.get("wind_gusts_10m_max", [None, None])[i]}
+                                             "prob": (d.get("precipitation_probability_max") or [None] * 7)[i],
+                                             "gust": (d.get("wind_gusts_10m_max") or [None] * 7)[i]}
+            V["ultima_prev"] = hoy.isoformat()
             print("Previsión guardada:", D[hoy.isoformat()].get("p0"))
         except Exception as e:
             print("No se pudo guardar la previsión:", e)
@@ -41,7 +45,8 @@ def main():
         M = json.load(open("mos.json", encoding="utf-8"))
         if M.get("trainedOn") == hoy.isoformat():
             for fila in M.get("days", []):
-                lead = "m0" if fila["date"] == hoy.isoformat() else ("m1" if fila["date"] == (hoy + timedelta(days=1)).isoformat() else None)
+                dl = (date.fromisoformat(fila["date"]) - hoy).days
+                lead = "m%d" % dl if 0 <= dl <= 6 else None
                 if lead and lead not in D.get(fila["date"], {}) and fila.get("max") is not None:
                     D.setdefault(fila["date"], {})[lead] = {"max": fila["max"], "min": fila.get("min"),
                                                             "prob": fila.get("rain_prob"), "rain": fila.get("rain_mm"), "gust": fila.get("gust")}
@@ -60,7 +65,7 @@ def main():
         print("Sin historial:", e)
     # 3) resumen de los últimos 30 días
     desde = (hoy - timedelta(days=30)).isoformat()
-    for lead in ("p0", "p1", "m0", "m1"):
+    for lead in ["p%d" % i for i in range(7)] + ["m%d" % i for i in range(7)]:
         em, en, bm, bn = [], [], [], []
         for k, v in D.items():
             if k >= desde and lead in v and "real" in v:

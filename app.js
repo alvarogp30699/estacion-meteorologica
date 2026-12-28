@@ -642,6 +642,27 @@
     if (g) { out += '<li>Rachas máximas: error ' + Math.round(g.mae_best) + ' → <b>' + Math.round(g.mae_ia) + ' km/h</b>' + (g.use ? '' : ' (no mejora, no se aplica)') + '</li>'; }
     return out;
   }
+  function seaIaHtml() {
+    var sa = MOS && MOS.sea;
+    if (!isHome || !sa) { return ''; }
+    function l(v, nom, u) {
+      if (!v) { return ''; }
+      if (v.mae_ia == null) { return '<li>' + nom + ': aprendiendo (' + v.days + ' de ' + v.need + ' días de la boya)</li>'; }
+      return '<li>' + nom + ': error ' + fmtNum(v.mae_model, 1) + ' → <b>' + fmtNum(v.mae_ia, 1) + u + '</b>' + (v.use ? '' : ' (no mejora, no se aplica)') + '</li>';
+    }
+    return '<div class="al-k">IA del mar</div><ul class="cur-l">' + l(sa.wh, 'Olas', ' m') + l(sa.sst, 'Temperatura del agua', '°') + '</ul>';
+  }
+  /* acierto real por días de antelación (lo que se previó frente a lo que pasó) */
+  function leadHtml() {
+    var st = VERIF && VERIF.stats;
+    if (!st) { return ''; }
+    var parts = [];
+    for (var L = 1; L <= 6; L++) {
+      var m = st['m' + L], p = st['p' + L];
+      if (m && m.n >= 3) { parts.push('a ' + L + (L > 1 ? ' días' : ' día') + ' ±' + fmtNum(m.mae_max, 1) + '°' + (p && p.n >= 3 ? ' (modelo ±' + fmtNum(p.mae_max, 1) + '°)' : '')); }
+    }
+    return parts.length ? '<li>Máxima según la antelación: ' + parts.join(' · ') + '</li>' : '<li class="dim">La fiabilidad a varios días aparecerá en cuanto haya 3 días de cada antelación</li>';
+  }
   function compareHtml() {
     var c = MOS && MOS.compare, e = c && c.error;
     if (!e) { return '<li class="dim">Cada noche probará aprender con Reus o con Tarragona en cuanto haya 60 días de Tarragona, y usará la que más acierte</li>'; }
@@ -657,7 +678,7 @@
       (mx.method ? '<li>Método elegido en la prueba: ' + esc(mx.method === 'media' ? 'media de regresión y árboles de decisión' : (mx.method === 'árboles' ? 'árboles de decisión' : 'regresión')) + '</li>' : '') +
       '<li>Prueba con los últimos ' + mx.test_days + ' días: error de la máxima ' + fmtNum(mx.mae_best, 1) + '° → <b>' + fmtNum(mx.mae_mos, 1) + '°</b>, de la mínima ' + fmtNum(mn.mae_best, 1) + '° → <b>' + fmtNum(mn.mae_mos, 1) + '°</b> (frente al mejor modelo solo)</li>' +
       (live && live.n >= 3 ? '<li>En uso real, últimos ' + live.n + ' días: ±' + fmtNum(live.mae_max, 1) + '° en la máxima y ±' + fmtNum(live.mae_min, 1) + '° en la mínima</li>' : '') +
-      liveRainGustHtml() +
+      liveRainGustHtml() + leadHtml() +
       (MOS.use ? '' : '<li>Ahora no mejora a los modelos, así que no se aplica</li>') + hourlyIaHtml() + rainGustIaHtml() + compareHtml() + '</ul>';
   }
   function verifHtml() {
@@ -2324,22 +2345,28 @@
       var sla = isHome ? cfg.seaLat : cfg.lat, slo = isHome ? cfg.seaLon : cfg.lon;
       getJSON('https://marine-api.open-meteo.com/v1/marine?latitude=' + sla + '&longitude=' + slo + '&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&daily=wave_height_max&forecast_days=4&timezone=' + encodeURIComponent(TZ), function (m) {
         var el = $('sea-body'); if (!el || !m.hourly) { return; }
-        var mp = [], mh = m.hourly, ni = 0, nowD = now();
+        var mp = [], mh = m.hourly, ni = 0, nowD = now(), sh = {}, iaMar = false;
+        if (isHome && MOS && MOS.sea && MOS.sea.wh && MOS.sea.wh.use && MOS.sea_hours) { for (var s0 = 0; s0 < MOS.sea_hours.length; s0++) { sh[MOS.sea_hours[s0].t] = MOS.sea_hours[s0]; } }
         for (var q = 0; q < mh.time.length && q < 72; q++) {
-          var md = parseLocal(mh.time[q]);
+          var md = parseLocal(mh.time[q]), sk = sh[md.toISOString().slice(0, 13) + ':00Z'];
           if (md <= nowD) { ni = q; }
+          if (sk && sk.wh != null && md > nowD) { mh.wave_height[q] = sk.wh; iaMar = true; }
           mp.push({ d: md, a: mh.wave_height[q], dir: mh.wave_direction ? mh.wave_direction[q] : null, lab: md.getHours() === 0 ? DOW[md.getDay()] : (md.getHours() % 6 === 0 ? pad(md.getHours()) : '') });
         }
         function douglas(v) { return v == null ? '--' : v < 0.1 ? 'Calma' : v < 0.5 ? 'Marejadilla' : v < 1.25 ? 'Marejada' : v < 2.5 ? 'Fuerte marejada' : v < 4 ? 'Mar gruesa' : 'Mar muy gruesa'; }
-        var cwv = mh.wave_height[ni], days = '';
+        /* ahora: lo medido en la boya, si está al día */
+        var bwOk = BOYA && BOYA.wave_h != null && boyaFresh(BOYA.wave_time), btOk = BOYA && BOYA.temp != null && boyaFresh(BOYA.time);
+        var cwv = bwOk ? BOYA.wave_h : mh.wave_height[ni], days = '';
+        if (bwOk) { mp[ni].a = BOYA.wave_h; }
         if (m.daily) { for (var q2 = 0; q2 < m.daily.time.length; q2++) { var dd2 = parseLocal(m.daily.time[q2] + 'T12:00'); days += '<div class="pt"><b>' + (q2 === 0 ? 'Hoy' : DOW[dd2.getDay()]) + '</b><span>' + fmtNum(m.daily.wave_height_max[q2] || 0, 1) + ' m · ' + douglas(m.daily.wave_height_max[q2]).toLowerCase() + '</span></div>'; } }
         el.className = '';
-        el.innerHTML = factsHtml([['Olas ahora', cwv != null ? fmtNum(cwv, 1) + ' m' : '--', douglas(cwv)],
-            ['Periodo', mh.wave_period && mh.wave_period[ni] != null ? Math.round(mh.wave_period[ni]) + ' s' : '--', mh.wave_direction && mh.wave_direction[ni] != null ? 'Vienen del ' + compass(mh.wave_direction[ni]) : ''],
-            ['Agua', mh.sea_surface_temperature && mh.sea_surface_temperature[ni] != null ? fmtNum(mh.sea_surface_temperature[ni], 1) + '°' : '--', 'temperatura del mar']]) +
+        var per = bwOk && BOYA.wave_t ? BOYA.wave_t : (mh.wave_period ? mh.wave_period[ni] : null), wdr = bwOk && BOYA.wave_dir != null ? BOYA.wave_dir : (mh.wave_direction ? mh.wave_direction[ni] : null);
+        el.innerHTML = factsHtml([['Olas ahora', cwv != null ? fmtNum(cwv, 1) + ' m' : '--', douglas(cwv) + (bwOk ? ' · boya' : ' · modelo')],
+            ['Periodo', per != null ? Math.round(per) + ' s' : '--', wdr != null ? 'Vienen del ' + compass(wdr) : ''],
+            ['Agua', btOk ? fmtNum(BOYA.temp, 1) + '°' : (mh.sea_surface_temperature && mh.sea_surface_temperature[ni] != null ? fmtNum(mh.sea_surface_temperature[ni], 1) + '°' : '--'), btOk ? 'medida en la boya de Tarragona' : 'temperatura del mar (modelo)']]) +
           '<div class="dp-parts">' + days + '</div>' +
           buildChart(mp, { nowIdx: ni, aColor: '#5EC8FF', yMin: 0, minSpan: 1, every: 1, arrows: true, arrowEvery: 6, fmt: function (v) { return fmtNum(v, 1) + ' m'; } }) +
-          legend([['#5EC8FF', 'altura de ola (m), próximos 3 días']]) + '<div class="ch-sub">Las flechas indican hacia dónde van las olas · datos de modelo, no aptos para navegación</div>';
+          legend([['#5EC8FF', 'altura de ola (m), próximos 3 días']]) + '<div class="ch-sub">Las flechas indican hacia dónde van las olas · ' + (iaMar ? 'previsión corregida con IA (boya de Tarragona)' : 'previsión de modelo') + ' · no apta para navegación</div>' + seaIaHtml();
       }, function () { var el = $('sea-body'); if (el) { el.textContent = 'Sin conexión.'; } });
     } else if (k === 'sun') {
       var rows = '';
