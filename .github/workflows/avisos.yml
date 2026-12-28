@@ -63,6 +63,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         run: python3 tools/boya.py
+      - name: Explorar fuentes (temporal)
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python3 tools/explora2.py
       - name: Calidad del aire, polen y calima (con IA)
         continue-on-error: true
         timeout-minutes: 8
