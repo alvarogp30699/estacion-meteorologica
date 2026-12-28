@@ -65,7 +65,7 @@ ahora = datetime.now(timezone.utc)
 hoy = ahora.astimezone(TZ).date()
 out = cargar(OUT, {})
 estado = out.get("ia_estado") or {}
-if estado.get("dia") == hoy.isoformat() and "ahora_ia" in out and os.environ.get("EXTRAS_IA_FORZAR") != "1":
+if estado.get("dia") == hoy.isoformat() and "ahora_ia" in out and (estado.get("xema_abierta") or estado.get("xema_intento") == hoy.isoformat()) and os.environ.get("EXTRAS_IA_FORZAR") != "1":
     print("IA de extras: ya hecha hoy")
     sys.exit(0)
 
@@ -354,6 +354,7 @@ def ahora_ia():
     TH = os.path.join("datos", "tarragona_temp.json")
     H = cargar(TH, {})
     if not estado.get("xema_abierta") or len(H) < 24 * 20:
+        estado["xema_intento"] = hoy.isoformat()
         desde = (ahora - timedelta(days=120)).strftime("%Y-%m-%dT00:00:00")
         q = urllib.parse.urlencode({"codi_estacio": "XE", "codi_variable": "32", "$where": "data_lectura > '%s'" % desde,
                                     "$limit": 50000, "$order": "data_lectura"})
