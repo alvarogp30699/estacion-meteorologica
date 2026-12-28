@@ -350,6 +350,39 @@ def ahora_ia():
             print("Relleno de temperatura METAR falló:", e)
     M = {k[:13] + ":00Z": v[2] for k, v in vis.items() if len(v) >= 3 and v[2] is not None and k[14:16] == "00"}
     T = {k: v["temp"] for k, v in cargar(os.path.join("datos", "horas_meteocat.json"), {}).items() if (v or {}).get("temp") is not None}
+    # historia de Tarragona de los datos abiertos de la Generalitat (XEMA, sin gastar consultas de la clave)
+    TH = os.path.join("datos", "tarragona_temp.json")
+    H = cargar(TH, {})
+    if not estado.get("xema_abierta") or len(H) < 24 * 20:
+        desde = (ahora - timedelta(days=120)).strftime("%Y-%m-%dT00:00:00")
+        q = urllib.parse.urlencode({"codi_estacio": "XE", "codi_variable": "32", "$where": "data_lectura > '%s'" % desde,
+                                    "$limit": 50000, "$order": "data_lectura"})
+        try:
+            d = json.loads(leer("https://analisi.transparenciacatalunya.cat/resource/nzvn-apee.json?" + q, 240))
+            raw = {}
+            for r in d:
+                k = r["data_lectura"][:16]
+                if k[14:16] == "00":
+                    raw[k] = float(r["valor_lectura"])
+            # la hora de la Generalitat puede venir en hora local o UTC: se elige la que cuadra con lo ya guardado
+            mejor, desp = None, 0
+            for h_ in (0, -1, -2, 1):
+                com = [(abs(raw[k] - T[(datetime.fromisoformat(k) + timedelta(hours=h_)).strftime("%Y-%m-%dT%H:00Z")]))
+                       for k in raw if (datetime.fromisoformat(k) + timedelta(hours=h_)).strftime("%Y-%m-%dT%H:00Z") in T]
+                if len(com) >= 12:
+                    e = sum(com) / len(com)
+                    if mejor is None or e < mejor:
+                        mejor, desp = e, h_
+            print("XEMA datos abiertos: %d lecturas · desfase %+d h (error %s)" % (len(raw), desp, None if mejor is None else round(mejor, 2)))
+            if mejor is not None and mejor < 0.6:
+                for k, v in raw.items():
+                    H[(datetime.fromisoformat(k) + timedelta(hours=desp)).strftime("%Y-%m-%dT%H:00Z")] = v
+                guardar(TH, dict(sorted(H.items())))
+                estado["xema_abierta"] = True
+        except Exception as e:
+            print("XEMA datos abiertos falló:", e)
+    for k, v in H.items():
+        T.setdefault(k, v)
     filas = []
     for k in sorted(T):
         t0 = tz(k)
