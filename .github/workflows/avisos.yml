@@ -63,6 +63,12 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         run: python3 tools/boya.py
+      - name: Explorar (temporal)
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          AEMET_API_KEY: ${{ secrets.AEMET_API_KEY }}
+        run: python3 tools/explora3.py
       - name: Polen medido, nivel del mar, terremotos y visibilidad
         continue-on-error: true
         timeout-minutes: 5
