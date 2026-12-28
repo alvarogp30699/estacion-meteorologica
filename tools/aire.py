@@ -94,7 +94,7 @@ def main():
     loc = ahora.astimezone(TZ)
     prev = cargar(OUT, {})
     nuevo_dia = prev.get("dia") != loc.date().isoformat()
-    if not nuevo_dia and prev.get("updated") and ahora - datetime.fromisoformat(prev["updated"]) < timedelta(minutes=55):
+    if not nuevo_dia and prev.get("updated") and "idx" in ((prev.get("hours") or [{}])[0]) and ahora - datetime.fromisoformat(prev["updated"]) < timedelta(minutes=55):
         print("Aire: consultado hace poco")
         return
     M = cargar(MED, {})
