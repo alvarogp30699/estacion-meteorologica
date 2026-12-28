@@ -107,7 +107,7 @@
     "max": 19.3,
     "min": 4.4,
     "rain": 0.0,
-    "gust": 44.6
+    "gust": 51.8
    }
   },
   "2026-12-29": {
@@ -208,7 +208,7 @@
   }
  },
  "station": "Reus aeropuerto",
- "updated": "2026-12-28T23:01:04+00:00",
+ "updated": "2026-12-28T23:30:49+00:00",
  "stats": {
   "p0": {
    "n": 4,
@@ -220,7 +220,7 @@
    "ok_min": 3,
    "brier": 0.0,
    "n_rain": 2,
-   "mae_gust": 28.1,
+   "mae_gust": 31.6,
    "n_gust": 2
   },
   "m0": {
@@ -233,7 +233,7 @@
    "ok_min": 2,
    "brier": 0.0,
    "n_rain": 2,
-   "mae_gust": 7.3,
+   "mae_gust": 10.9,
    "n_gust": 2
   },
   "p1": {
@@ -246,7 +246,7 @@
    "ok_min": 2,
    "brier": 0.0,
    "n_rain": 1,
-   "mae_gust": 30.9,
+   "mae_gust": 38.1,
    "n_gust": 1
   },
   "m1": {
@@ -259,7 +259,7 @@
    "ok_min": 1,
    "brier": 0.0,
    "n_rain": 1,
-   "mae_gust": 11.6,
+   "mae_gust": 18.8,
    "n_gust": 1
   }
  },
