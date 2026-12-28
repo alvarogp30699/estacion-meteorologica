@@ -1955,7 +1955,18 @@
   function fogInfo() {
     var v = EXTRAS && EXTRAS.visib, h = W ? W.hourly : null, r = { now: null, fc: -1 };
     if (v && freshIso(v.t, 90)) { r.now = v; }
-    if (h && h.visibility) {
+    var fi = EXTRAS && EXTRAS.niebla_ia;
+    if (h && isHome && fi && fi.use && fi.prob) {
+      /* la IA da la probabilidad de niebla de cada hora (aprendida con el METAR de Reus) */
+      var idx0 = hourIndex(h, W.current);
+      r.ia = true; r.pmax = 0;
+      for (var i0 = idx0 + 1; i0 <= idx0 + 12 && i0 < h.time.length; i0++) {
+        var pk = fi.prob[parseLocal(h.time[i0]).toISOString().slice(0, 13) + ':00Z'];
+        if (pk == null) { continue; }
+        if (pk > r.pmax) { r.pmax = pk; }
+        if (pk >= 0.4 && r.fc < 0) { r.fc = i0; r.p = pk; }
+      }
+    } else if (h && h.visibility) {
       var idx = hourIndex(h, W.current);
       for (var i = idx + 1; i <= idx + 12 && i < h.time.length; i++) { if (h.visibility[i] != null && h.visibility[i] < 1000) { r.fc = i; break; } }
     }
@@ -1990,7 +2001,7 @@
     if (!W) { return out; }
     var f = fogInfo();
     if (isHome && f.now && f.now.fog) { hi.push({ t: 'Niebla en Reus ahora: visibilidad ' + visTxt(f.now.km), i: '🌫' }); }
-    else if (f.fc >= 0) { out.push({ t: 'Posible niebla hacia las ' + hNum(f.fc) + ' h', i: '🌫' }); }
+    else if (f.fc >= 0) { out.push({ t: 'Posible niebla hacia las ' + hNum(f.fc) + ' h' + (f.ia ? ' (' + Math.round(f.p * 100) + ' %, IA)' : ''), i: '🌫' }); }
     var qn = isHome ? quakeNews() : null;
     if (qn) { hi.push({ t: 'Terremoto de magnitud ' + fmtNum(qn.mag, 1) + ' a ' + qn.km + ' km al ' + bearingTxt(qn.lat, qn.lon) + ', ' + agoIso(qn.t), i: '🌍' }); }
     var nv = isHome && EXTRAS && EXTRAS.nivel;
@@ -2028,7 +2039,7 @@
     fa.push(['Índice UV', uv ? Math.round(uv.max) + ' · ' + UV_TXT[uv.lvl].toLowerCase() : '--', uv && uv.from >= 0 ? 'protección de ' + hNum(uv.from) + ' a ' + (hNum(uv.to) + 1) + ' h' : (uvn != null ? 'ahora ' + Math.round(uvn) + ' · no hace falta protección' : '')]);
     fa.push(['Estrellas esta noche', st ? st.txt : '--', st ? 'mejor sobre las ' + hNum(st.i) + ' h · nubes ' + st.clouds + ' % · luna ' + st.moon + ' %' : '']);
     var vNow = f.now;
-    fa.push(['Visibilidad', vNow ? visTxt(vNow.km) : '--', vNow ? (vNow.fog ? 'niebla' : (vNow.mist ? 'neblina' : 'sin niebla')) + ' · Reus ' + hhmm(new Date(vNow.t)) : (f.fc >= 0 ? 'posible niebla a las ' + hNum(f.fc) + ' h' : 'modelo: sin niebla')]);
+    fa.push(['Visibilidad', vNow ? visTxt(vNow.km) : '--', vNow ? (vNow.fog ? 'niebla' : (vNow.mist ? 'neblina' : 'sin niebla')) + ' · Reus ' + hhmm(new Date(vNow.t)) : (f.fc >= 0 ? 'posible niebla a las ' + hNum(f.fc) + ' h' : (f.ia ? 'IA: niebla poco probable' : 'modelo: sin niebla'))]);
     body += factsHtml(fa);
     /* deporte por horas */
     body += '<div class="al-k">Para hacer deporte · hoy</div>' + sportBarHtml(0);
@@ -2047,10 +2058,25 @@
       }
       body += '<div class="al-k">Terremotos a menos de 200 km · últimos 30 días</div><ul class="cur-l">' + (ql || '<li>Ninguno de magnitud 1 o más</li>') + '<li class="dim">Por debajo de magnitud 3 casi nunca se notan · fuente: EMSC / IGN</li></ul>';
     }
-    body += '<div class="ch-sub">Visibilidad: METAR del aeropuerto de Reus · resto: previsión del modelo</div>';
+    body += extrasIaHtml();
+    body += '<div class="ch-sub">Visibilidad: METAR del aeropuerto de Reus · temperatura, viento y lluvia ya corregidos por la IA de previsión</div>';
     showPanel(iconSvg('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', '#FFD27A'), 'Índices · ' + esc(cfg.name), 'Hoy al aire libre', body);
   }
 
+  /* --- estado de la IA de los datos extra --- */
+  function iaLine(n, r, unit, need) {
+    if (!r) { return ''; }
+    if (r.use != null && r.mae_ia != null) { return '<li>' + n + ': error ' + fmtNum(r.mae_model, unit === '' ? 1 : 0) + ' → <b>' + fmtNum(r.mae_ia, unit === '' ? 1 : 0) + unit + '</b>' + (r.use ? '' : ' (no mejora, no se aplica)') + '</li>'; }
+    if (r.brier_ia != null) { return '<li>' + n + ': acierto ' + Math.round((1 - r.brier_model) * 100) + ' → <b>' + Math.round((1 - r.brier_ia) * 100) + ' %</b>' + (r.use ? '' : ' (no mejora, no se aplica)') + '</li>'; }
+    return '<li>' + n + ': aprendiendo (' + (r.weeks != null ? r.weeks + ' de ' + r.need + ' semanas' : r.days + ' de ' + r.need + ' días') + (r.fog_hours != null ? ', ' + r.fog_hours + ' horas con niebla' : '') + ')</li>';
+  }
+  function extrasIaHtml() {
+    if (!EXTRAS || !isHome) { return ''; }
+    var li = iaLine('Nivel del mar', EXTRAS.nivel_ia, ' cm') + iaLine('Niebla', EXTRAS.niebla_ia, '');
+    var pt = EXTRAS.polen_ia && EXTRAS.polen_ia.types, PN = { grass_pollen: 'Polen de gramíneas', olive_pollen: 'Polen de olivo', mugwort_pollen: 'Polen de artemisa' };
+    if (pt) { for (var c in pt) { if (pt.hasOwnProperty(c)) { li += iaLine(PN[c] || c, pt[c], ''); } } }
+    return li ? '<div class="al-k">IA de estos datos (prueba con días que no ha visto)</div><ul class="cur-l">' + li + '<li class="dim">Aprende cada día comparando la previsión con lo medido; solo se aplica si acierta más que el modelo</li></ul>' : '';
+  }
   /* --- polen medido en el panel del Aire --- */
   function polenHtml() {
     var p = isHome ? polenMedido() : null;
@@ -2062,6 +2088,15 @@
       if (t.lvl <= 0 && t.trend !== 'A') { continue; }
       li += '<li>' + (t.spore ? 'Esporas de ' : '') + esc(t.name) + ': <b>' + POL_NIV[t.lvl] + '</b>' + (TR[t.trend] || '') + '</li>';
     }
+    var pi = EXTRAS && EXTRAS.polen_ia && EXTRAS.polen_ia.days, pd = '';
+    if (pi && pi.length) {
+      for (var q2 = 0; q2 < pi.length; q2++) {
+        var dq = parseLocal(pi[q2].date + 'T12:00'), tx = [];
+        for (var nm in pi[q2].lvl) { if (pi[q2].lvl.hasOwnProperty(nm)) { tx.push(nm.toLowerCase() + ' ' + POL_NIV[pi[q2].lvl[nm]]); } }
+        pd += '<li>' + (q2 === 0 ? 'Hoy' : DOW[dq.getDay()]) + ': ' + tx.join(' · ') + '</li>';
+      }
+      li += '<li class="dim">Previsión ajustada con IA a lo que mide el captador:</li>' + pd;
+    }
     return '<div class="al-k">Polen medido · captador de ' + esc(p.station) + ' · ' + di.getDate() + '/' + (di.getMonth() + 1) + ' al ' + df.getDate() + '/' + (df.getMonth() + 1) + '</div><ul class="cur-l">' + (li || '<li>Niveles nulos</li>') +
       '<li class="dim">Fuente: <a href="' + esc(p.url) + '" target="_blank" rel="noopener">Xarxa Aerobiològica de Catalunya (PIA-UAB)</a>, CC BY-NC-SA</li></ul>';
   }
@@ -2071,7 +2106,8 @@
     if (!nv || !nv.hours || !freshIso(nv.t, 360)) { return ''; }
     var pts = [], byT = {}, q, ni = -1;
     for (q = 0; q < nv.hours.length; q++) { byT[nv.hours[q].t] = { a: nv.hours[q].cm }; }
-    for (q = 0; q < (nv.fc || []).length; q++) { var f = nv.fc[q]; byT[f.t] = byT[f.t] || {}; byT[f.t].b = f.cm; }
+    var nia = EXTRAS.nivel_ia, conIa = !!(nia && nia.use && nia.fc && nia.fc.length), fcs = conIa ? nia.fc : (nv.fc || []);
+    for (q = 0; q < fcs.length; q++) { var f = fcs[q]; byT[f.t] = byT[f.t] || {}; byT[f.t].b = f.cm; }
     var keys = Object.keys(byT).sort();
     for (q = 0; q < keys.length; q++) {
       var d = new Date(keys[q]);
@@ -2083,8 +2119,8 @@
       factsHtml([['Ahora', (cm > 0 ? '+' : '') + cm + ' cm', 'sobre lo normal (media de ' + Math.round(nv.days) + ' días) · ' + hhmm(new Date(nv.t))],
                  ['Estado', Math.abs(cm) >= 25 ? (cm > 0 ? 'Alto' : 'Bajo') : 'Normal', cm >= 25 ? 'cuidado con temporales en la playa' : (cm <= -25 ? 'presión alta o viento de tierra' : 'marea y presión normales')]]) +
       buildChart(pts, { nowIdx: ni, aColor: '#5EC8FF', bColor: '#B79CFF', bDash: true, minSpan: 30, every: 1, fmt: function (v) { return (v > 0 ? '+' : '') + Math.round(v); } }) +
-      legend([['#5EC8FF', 'medido (cm)'], ['#B79CFF', 'previsto: marea + viento y presión']]) +
-      '<div class="ch-sub">Mareógrafo del puerto de Tarragona (Puertos del Estado, REDMAR) cada minuto' + (nv.fc_err != null ? ' · la previsión se desvía ±' + fmtNum(nv.fc_err, 0) + ' cm' : '') + '</div>';
+      legend([['#5EC8FF', 'medido (cm)'], ['#B79CFF', 'previsto: marea + viento y presión' + (conIa ? ' (corregido con IA)' : '')]]) +
+      '<div class="ch-sub">Mareógrafo del puerto de Tarragona (Puertos del Estado, REDMAR) cada minuto' + (conIa ? ' · la IA baja el error de ' + fmtNum(nia.mae_model, 0) + ' a ' + fmtNum(nia.mae_ia, 0) + ' cm' : (nv.fc_err != null ? ' · la previsión se desvía ±' + fmtNum(nv.fc_err, 0) + ' cm' : '')) + '</div>';
   }
 
   /* ======================= Estación de AEMET (datos medidos) ======================= */
