@@ -197,6 +197,21 @@ def rellenar_dias(st, vm, est, ahora):
             print("Relleno de lluvia", k, DIAS_NUEVOS[k], "mm")
 
 
+def ritmo(est, ahora):
+    """Minutos entre consultas: se reparten las que quedan este mes (guardando 60 de reserva para
+    rellenos y estaciones secundarias). Nunca menos de 30 (la XEMA da un dato cada 30 min) ni más de CADA."""
+    usadas = est.get("xema", 0) if est.get("mes") == ahora.strftime("%Y-%m") else 0
+    if ahora.month == 12:
+        fin = datetime(ahora.year + 1, 1, 1, tzinfo=timezone.utc)
+    else:
+        fin = datetime(ahora.year, ahora.month + 1, 1, tzinfo=timezone.utc)
+    quedan = MAXMES - 60 - usadas
+    horas = max(1.0, (fin - ahora).total_seconds() / 3600)
+    if quedan <= 0:
+        return CADA
+    return int(max(30, min(CADA, 60 * horas / quedan)))
+
+
 def main():
     if not CLAVE and len(sys.argv) < 2:
         print("Sin METEOCAT_API_KEY: se omite la XEMA")
@@ -204,14 +219,15 @@ def main():
     est = leer_estado()
     ahora = datetime.now(timezone.utc)
     ult = est.get("ultima_xema")
-    if len(sys.argv) < 2 and ult and ahora - fecha(ult) < timedelta(minutes=CADA - 3):
+    cada = ritmo(est, ahora)
+    if len(sys.argv) < 2 and ult and ahora - fecha(ult) < timedelta(minutes=cada - 3):
         print("XEMA consultada hace poco; se espera para no gastar consultas")
         return
     # se consulta justo cuando ya debería estar publicada una lectura nueva (Meteocat publica con retraso):
     # el retraso se aprende de las consultas anteriores (el menor visto ≈ lo que tarda en publicar)
     lags = est.get("lags") or []
     ul = est.get("ultima_lectura")
-    if len(sys.argv) < 2 and ul and len(lags) >= 5 and ult and ahora - fecha(ult) < timedelta(minutes=CADA + 40):
+    if len(sys.argv) < 2 and ul and len(lags) >= 5 and ult and ahora - fecha(ult) < timedelta(minutes=cada + 40):
         espera = fecha(ul) + timedelta(minutes=30 + min(lags))
         if ahora < espera:
             print("XEMA: la próxima lectura se publicará hacia las", espera.strftime("%H:%MZ"), "; se espera")

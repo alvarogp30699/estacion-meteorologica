@@ -65,7 +65,7 @@ ahora = datetime.now(timezone.utc)
 hoy = ahora.astimezone(TZ).date()
 out = cargar(OUT, {})
 estado = out.get("ia_estado") or {}
-if estado.get("dia") == hoy.isoformat() and os.environ.get("EXTRAS_IA_FORZAR") != "1":
+if estado.get("dia") == hoy.isoformat() and "ahora_ia" in out and os.environ.get("EXTRAS_IA_FORZAR") != "1":
     print("IA de extras: ya hecha hoy")
     sys.exit(0)
 
@@ -320,7 +320,81 @@ def polen_ia():
     return {"types": res, "days": dias}
 
 
-for clave, fn in (("nivel_ia", nivel_ia), ("niebla_ia", niebla_ia), ("polen_ia", polen_ia)):
+# ======================================================== temperatura «ahora» entre lecturas
+def ahora_ia():
+    """Meteocat da la temperatura con 45–75 min de retraso; el METAR de Reus sale cada 30 min casi al
+    momento. Aprende cuánto cambia la temperatura en Tarragona cuando cambia en Reus (de día y de noche)
+    para estimar la de ahora a partir de la última medida de Tarragona."""
+    vis = cargar(VIS, {})
+    if not estado.get("metar_t_relleno"):
+        a = ahora - timedelta(days=120)
+        q = urllib.parse.urlencode({"station": "LERS", "data": "tmpf", "year1": a.year, "month1": a.month, "day1": a.day,
+                                    "year2": ahora.year, "month2": ahora.month, "day2": ahora.day, "tz": "Etc/UTC",
+                                    "format": "onlycomma", "latlon": "no", "missing": "M", "report_type": "3"})
+        try:
+            txt = leer("https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?" + q, 240).decode("utf-8", "replace")
+            n = 0
+            for r in csv.DictReader(io.StringIO(txt)):
+                try:
+                    tc = round((float(r["tmpf"]) - 32) / 1.8)
+                except (ValueError, KeyError):
+                    continue
+                k = r["valid"].replace(" ", "T")[:16] + "Z"
+                fila = vis.get(k) or [None, ""]
+                if len(fila) < 3 or fila[2] is None:
+                    vis[k] = [fila[0], fila[1], tc]; n += 1
+            guardar(VIS, dict(sorted(vis.items())))
+            print("METAR de Reus: temperatura añadida a %d lecturas" % n)
+            estado["metar_t_relleno"] = True
+        except Exception as e:
+            print("Relleno de temperatura METAR falló:", e)
+    M = {k[:13] + ":00Z": v[2] for k, v in vis.items() if len(v) >= 3 and v[2] is not None and k[14:16] == "00"}
+    T = {k: v["temp"] for k, v in cargar(os.path.join("datos", "horas_meteocat.json"), {}).items() if (v or {}).get("temp") is not None}
+    filas = []
+    for k in sorted(T):
+        t0 = tz(k)
+        for L in (1, 2, 3):
+            k2 = (t0 + timedelta(hours=L)).strftime("%Y-%m-%dT%H:00Z")
+            if k2 in T and k in M and k2 in M:
+                hl = (t0 + timedelta(hours=L)).astimezone(TZ).hour
+                noche = 1.0 if (hl >= 19 or hl < 8) else 0.0
+                dm = M[k2] - M[k]
+                filas.append((k, [dm, dm * noche, L * noche, L * (1 - noche)], T[k2] - T[k]))
+    dias = len({r[0][:10] for r in filas})
+    res = {"days": dias, "need": 10}
+    if dias < 10:
+        print("IA temperatura ahora: aprendiendo", res)
+        return res
+    npr = max(30, len(filas) // 4)
+    ent, pru = filas[:-npr], filas[-npr:]
+
+    def mco(F):
+        k = len(F[0][1])
+        A = [[sum(f[1][a] * f[1][b] for f in F) + (0.5 if a == b else 0) for b in range(k)] for a in range(k)]
+        v = [sum(f[1][a] * f[2] for f in F) for a in range(k)]
+        for c in range(k):
+            p = max(range(c, k), key=lambda r: abs(A[r][c]))
+            A[c], A[p] = A[p], A[c]; v[c], v[p] = v[p], v[c]
+            for r in range(c + 1, k):
+                m = A[r][c] / A[c][c]
+                for j in range(c, k):
+                    A[r][j] -= m * A[c][j]
+                v[r] -= m * v[c]
+        x = [0.0] * k
+        for c in range(k - 1, -1, -1):
+            x[c] = (v[c] - sum(A[c][j] * x[j] for j in range(c + 1, k))) / A[c][c]
+        return x
+    co = mco(ent)
+    pred = lambda x: sum(a * b for a, b in zip(co, x))
+    e_ia = mae([pred(r[1]) for r in pru], [r[2] for r in pru])
+    e_pers = mae([0.0] * len(pru), [r[2] for r in pru])
+    co = mco(filas)
+    res.update({"coef": [round(c, 3) for c in co], "mae_ia": round(e_ia, 2), "mae_persist": round(e_pers, 2), "use": e_ia < e_pers * 0.9, "n": len(filas)})
+    print("IA temperatura ahora:", res)
+    return res
+
+
+for clave, fn in (("nivel_ia", nivel_ia), ("niebla_ia", niebla_ia), ("polen_ia", polen_ia), ("ahora_ia", ahora_ia)):
     try:
         out[clave] = fn()
     except Exception as e:

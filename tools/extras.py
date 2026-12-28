@@ -217,7 +217,7 @@ def visibilidad():
                     continue
         wx = m.get("wxString") or ""
         lista.append({"t": t, "km": round(v, 2), "wx": wx, "temp": m.get("temp"), "raw": raw})
-        hist[t] = [round(v, 2), wx]
+        hist[t] = [round(v, 2), wx, m.get("temp")]
     lista.sort(key=lambda x: x["t"])
     lim = (ahora - timedelta(days=400)).strftime("%Y-%m-%dT%H:%MZ")
     guardar(VIS, {k: v for k, v in sorted(hist.items()) if k >= lim})
@@ -228,7 +228,7 @@ def visibilidad():
     print("Visibilidad en Reus:", u["t"], u["km"], "km", u["wx"], "· niebla" if niebla else "")
     return {"_leido": ahora.isoformat(timespec="seconds"), "t": u["t"], "km": u["km"], "wx": u["wx"], "fog": niebla,
             "mist": (not niebla) and (u["km"] < 5 or "BR" in u["wx"]), "raw": u["raw"],
-            "hours": [{"t": x["t"], "km": x["km"]} for x in lista], "station": "Aeropuerto de Reus"}
+            "temp": u["temp"], "hours": [{"t": x["t"], "km": x["km"], "temp": x["temp"]} for x in lista], "station": "Aeropuerto de Reus"}
 
 
 if toca(prev, "visib", 25):

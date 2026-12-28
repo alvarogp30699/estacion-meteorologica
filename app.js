@@ -2206,9 +2206,35 @@
   /* Debajo de la temperatura: de dónde sale y de cuándo es */
   /* hora real del dato: la XEMA marca el inicio del periodo de 30 min */
   function obsEnd(o) { return new Date(new Date(o.time).getTime() + (o.source && o.source.indexOf('Meteocat') >= 0 ? 30 * 60000 : 0)); }
-  function setTempSource(o) {
+  /* Temperatura de ahora entre lecturas: Meteocat llega con 45–75 min de retraso y el METAR de Reus cada
+     30 min casi al momento. La IA aprendió cuánto cambia Tarragona cuando cambia Reus (de día y de noche):
+     ahora ≈ última medida + cambio aprendido desde entonces. Si no hay datos o la IA no mejora, no se toca. */
+  function nowcastTemp(o) {
+    var ia = isHome && EXTRAS && EXTRAS.ahora_ia, vb = EXTRAS && EXTRAS.visib;
+    if (!ia || !ia.use || !ia.coef || !vb || !vb.hours || !vb.hours.length) { return null; }
+    var tObs = obsEnd(o).getTime(), last = vb.hours[vb.hours.length - 1];
+    var tM = new Date(last.t).getTime();
+    if (last.temp == null || Date.now() - tM > 45 * 60000 || tM - tObs < 25 * 60000) { return null; }
+    var m0 = null, best = 1e12;
+    for (var q = 0; q < vb.hours.length; q++) {
+      var dq = Math.abs(new Date(vb.hours[q].t).getTime() - tObs);
+      if (vb.hours[q].temp != null && dq <= 20 * 60000 && dq < best) { best = dq; m0 = vb.hours[q].temp; }
+    }
+    if (m0 == null) { return null; }
+    var L = (tM - tObs) / 3600000, hl = new Date(tM).getHours(), noche = (hl >= 19 || hl < 8) ? 1 : 0, dm = last.temp - m0, c = ia.coef;
+    var dv = c[0] * dm + c[1] * dm * noche + c[2] * L * noche + c[3] * L * (1 - noche);
+    dv = Math.max(-6, Math.min(6, dv));
+    if (Math.abs(dv) < 0.1) { return null; }
+    return { v: Math.round((o.temp + dv) * 10) / 10, t: new Date(tM), base: o.temp };
+  }
+  function setTempSource(o, nc) {
     var el = $('tsrc');
     if (!el) { return; }
+    if (o && nc) {
+      el.className = 'tsrc';
+      el.textContent = 'Estimado ' + hhmm(nc.t) + ' (IA con Reus) · medido en ' + String(o.station || 'la estación').replace(' aeropuerto', '') + ' ' + hhmm(obsEnd(o)) + ': ' + fmtNum(nc.base, 1) + '°';
+      return;
+    }
     if (!o) {
       el.className = 'tsrc est';
       el.textContent = 'Estimado (modelo) · sin medición reciente';
@@ -2280,11 +2306,12 @@
     if (!obsFresh()) { return false; }
     var o = STN;
     if (o.temp != null) {
-      $('temp').innerHTML = tempHtml(o.temp);
-      setTempSource(o);
+      var nc = nowcastTemp(o);
+      $('temp').innerHTML = tempHtml(nc ? nc.v : o.temp);
+      setTempSource(o, nc);
       var wc = W && W.current, dl = W && W.daily;
       if (wc && dl) {
-        var fl = feelsLike(o.temp, o.hum, o.wind), mm = todayMaxMin(o);
+        var fl = feelsLike(nc ? nc.v : o.temp, o.hum, o.wind), mm = todayMaxMin(o);
         $('range').textContent = 'Sensación ' + (fl != null ? Math.round(fl) : Math.round(wc.apparent_temperature + (o.temp - wc.temperature_2m))) + '° · ' + mm;
       }
     }
