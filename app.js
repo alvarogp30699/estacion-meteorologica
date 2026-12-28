@@ -1753,6 +1753,12 @@
     var lv = AIR.lvl != null ? AIR.lvl : null;
     if (lv == null && AIR.aqi != null) { for (var q = 0; q < AQI_TXT.length; q++) { if (AIR.aqi < AQI_TXT[q][0]) { lv = q; break; } } }
     el.innerHTML = lv == null ? '--' : '<span style="color:' + COL_AIRE[lv] + '">' + NIVEL_AIRE[lv] + '</span>';
+    var ch = $('airchip');
+    if (ch) {
+      ch.innerHTML = lv == null ? '' : '<i style="background:' + COL_AIRE[lv] + '"></i>Aire ' + NIVEL_AIRE[lv].toLowerCase() + (AIR.pollen && AIR.pollen.level === 2 ? ' · polen alto' : '') + (AIR.dust >= 50 ? ' · calima' : '');
+      ch.style.visibility = lv == null ? 'hidden' : '';
+      ch.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } openStat('air'); };
+    }
     var d = dustTxt(AIR.dust);
     setSub('air-s', 'Polen ' + pollenTxt(AIR.pollen) + (d ? ' · ' + d : ''), (AIR.pollen && AIR.pollen.level === 2) || lv >= 3 || AIR.dust >= 50 ? 'warn' : '');
   }

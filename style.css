@@ -829,3 +829,13 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
 /* fila Mar · Sol · Aire: tres tarjetas, letra un poco menor para que quepan */
 #row3 .stat .v { font-size: 0.86em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #row3 .stat .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Aire dentro de la tarjeta grande cuando no cabe la fila Mar · Sol · Aire (tablet por la noche o con aviso) */
+#now { position: relative; }
+#airchip { display: none; position: absolute; right: 16px; top: 100px; font-size: 12px; color: #C9D4E5; background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.10); border-radius: 12px; padding: 2px 9px; white-space: nowrap; cursor: pointer; }
+#airchip i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 6px; vertical-align: 1px; }
+#app.evening #airchip, #app.wide #airchip { display: block; }
+@media (max-height: 700px) { #airchip { display: block; } }
+@media (max-width: 900px) and (min-height: 561px) { #app.wide #airchip, #app.evening #airchip { display: none; } }
+@media (min-width: 901px) and (min-height: 861px) { #app.wide #airchip, #app.evening #airchip { display: none; } }
