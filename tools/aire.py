@@ -192,24 +192,51 @@ def main():
                 x = [base[c], 0, math.sin(2 * math.pi * t.hour / 24), math.cos(2 * math.pi * t.hour / 24),
                      math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)] + [base.get(o) or 0.0 for o in CONT if o != c]
                 corr.setdefault(k, {})[c] = round(max(0.0, fm(x)), 1)
-    horas = []
     idx_ahora = max([i for i, k in enumerate(tiempos) if k <= ahora.strftime("%Y-%m-%dT%H:00Z")] or [0])
-    for i in range(idx_ahora, min(len(tiempos), idx_ahora + 72)):
+    # valores corregidos desde 23 h antes (las partículas se valoran con la media de 24 h, como el índice europeo)
+    vals = {}
+    for i in range(max(0, idx_ahora - 23), min(len(tiempos), idx_ahora + 72)):
         k = tiempos[i]
-        t = datetime.fromisoformat(k.replace("Z", "+00:00"))
-        doy = t.timetuple().tm_yday
-        fila = {"t": k}
-        base = {c: h[v][i] for c, (_, v) in CONT.items()}
-        for c in CONT:
-            v = base[c]
-            if v is None:
+        fila = {}
+        for c, (_, v) in CONT.items():
+            x = h[v][i]
+            if x is None:
                 continue
             if (corr.get(k) or {}).get(c) is not None:
-                v = corr[k][c]
-            fila[c] = round(v, 1)
-        niveles = [nivel(c, fila.get(c)) for c in CONT if fila.get(c) is not None]
-        fila["lvl"] = max(niveles) if niveles else None
-        fila["main"] = max(CONT, key=lambda c: (nivel(c, fila.get(c)) if fila.get(c) is not None else -1, (fila.get(c) or 0) / EAQI[c][1]))
+                x = corr[k][c]
+            fila[c] = x
+        vals[i] = fila
+
+    def indice(c, v):
+        """posición continua en la escala (0 = limpio, 20 por cada nivel)"""
+        lims = [0] + EAQI[c]
+        for j in range(1, len(lims)):
+            if v < lims[j]:
+                return 20 * (j - 1 + (v - lims[j - 1]) / (lims[j] - lims[j - 1]))
+        return 100.0
+
+    horas = []
+    for i in range(idx_ahora, min(len(tiempos), idx_ahora + 72)):
+        k = tiempos[i]
+        fila = {"t": k}
+        ev = {}
+        for c in CONT:
+            if vals[i].get(c) is None:
+                continue
+            fila[c] = round(vals[i][c], 1)
+            if c in ("pm10", "pm25"):
+                serie = [vals[j][c] for j in range(i - 23, i + 1) if j in vals and vals[j].get(c) is not None]
+                ev[c] = sum(serie) / len(serie)
+            else:
+                ev[c] = vals[i][c]
+        if ev:
+            ix = {c: indice(c, v) for c, v in ev.items()}
+            fila["main"] = max(ix, key=ix.get)
+            fila["idx"] = round(min(100.0, ix[fila["main"]]), 1)
+            fila["lvl"] = max(nivel(c, v) for c, v in ev.items())
+        else:
+            fila["lvl"] = None
+            fila["main"] = None
         fila["dust"] = h["dust"][i]
         horas.append(fila)
     dias = {}
