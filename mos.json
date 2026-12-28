@@ -1,7 +1,7 @@
 {
  "station": "Reus aeropuerto",
- "trainedOn": "2026-12-27",
- "n": 715,
+ "trainedOn": "2026-12-28",
+ "n": 716,
  "models": [
   "ECMWF (europeo)",
   "GFS (EE. UU.)",
@@ -12,142 +12,142 @@
   "max": {
    "method": "regresión",
    "methods": {
-    "regresión": 0.848,
-    "árboles": 0.902,
-    "media": 0.851
+    "regresión": 0.816,
+    "árboles": 0.87,
+    "media": 0.824
    },
-   "mae_mos": 0.85,
+   "mae_mos": 0.82,
    "mae_best": 1.57,
    "best": "GFS (EE. UU.)",
-   "mae_mean": 1.75,
+   "mae_mean": 1.73,
    "mae_models": {
-    "ECMWF (europeo)": 2.06,
+    "ECMWF (europeo)": 2.05,
     "GFS (EE. UU.)": 1.57,
-    "ICON (alemán)": 1.71,
-    "Météo-France": 1.85
+    "ICON (alemán)": 1.68,
+    "Météo-France": 1.82
    },
-   "bias_mos": -0.18,
+   "bias_mos": -0.17,
    "test_days": 60
   },
   "min": {
    "method": "regresión",
    "methods": {
-    "regresión": 0.835,
-    "árboles": 1.046,
-    "media": 0.905
+    "regresión": 0.851,
+    "árboles": 0.991,
+    "media": 0.878
    },
-   "mae_mos": 0.84,
-   "mae_best": 1.15,
+   "mae_mos": 0.85,
+   "mae_best": 1.17,
    "best": "ICON (alemán)",
-   "mae_mean": 1.84,
+   "mae_mean": 1.9,
    "mae_models": {
-    "ECMWF (europeo)": 1.43,
-    "GFS (EE. UU.)": 4.68,
-    "ICON (alemán)": 1.15,
-    "Météo-France": 1.47
+    "ECMWF (europeo)": 1.48,
+    "GFS (EE. UU.)": 4.75,
+    "ICON (alemán)": 1.17,
+    "Météo-France": 1.54
    },
-   "bias_mos": -0.11,
+   "bias_mos": -0.05,
    "test_days": 60
   }
  },
  "days": [
   {
-   "date": "2026-12-27",
-   "max": 17.5,
-   "raw_max": 16.0,
-   "min": 3.9,
-   "raw_min": 6.8,
-   "rain_prob": 2,
-   "rain_mm": 0.0,
-   "gust": 42,
-   "raw_gust": 29
-  },
-  {
    "date": "2026-12-28",
-   "max": 19.2,
-   "raw_max": 17.6,
-   "min": 6.4,
-   "raw_min": 8.7,
+   "max": 19.3,
+   "raw_max": 17.7,
+   "min": 6.3,
+   "raw_min": 8.6,
    "rain_prob": 2,
    "rain_mm": 0.0,
-   "gust": 33,
-   "raw_gust": 23
+   "gust": 38,
+   "raw_gust": 24
   },
   {
    "date": "2026-12-29",
    "max": 17.0,
    "raw_max": 15.3,
-   "min": 6.1,
-   "raw_min": 8.4,
+   "min": 5.9,
+   "raw_min": 8.2,
    "rain_prob": 2,
    "rain_mm": 0.0,
-   "gust": 32,
-   "raw_gust": 22
+   "gust": 37,
+   "raw_gust": 23
   },
   {
    "date": "2026-12-30",
-   "max": 16.6,
-   "raw_max": 15.3,
-   "min": 6.3,
-   "raw_min": 8.0,
-   "rain_prob": 7,
-   "rain_mm": 0.1,
-   "gust": 27,
-   "raw_gust": 20
+   "max": 15.9,
+   "raw_max": 14.5,
+   "min": 5.9,
+   "raw_min": 7.5,
+   "rain_prob": 8,
+   "rain_mm": 0.0,
+   "gust": 25,
+   "raw_gust": 16
   },
   {
    "date": "2026-12-31",
-   "max": 15.4,
-   "raw_max": 13.9,
-   "min": 5.9,
-   "raw_min": 7.8,
-   "rain_prob": 2,
+   "max": 15.1,
+   "raw_max": 13.8,
+   "min": 6.9,
+   "raw_min": 8.3,
+   "rain_prob": 1,
    "rain_mm": 0.0,
-   "gust": 57,
-   "raw_gust": 53
+   "gust": 77,
+   "raw_gust": 67
   },
   {
    "date": "2027-01-01",
-   "max": 14.9,
-   "raw_max": 13.5,
-   "min": 6.7,
-   "raw_min": 8.0,
+   "max": 15.3,
+   "raw_max": 13.8,
+   "min": 5.4,
+   "raw_min": 7.4,
    "rain_prob": 2,
-   "rain_mm": 0.1,
-   "gust": 54,
-   "raw_gust": 55
+   "rain_mm": 0.0,
+   "gust": 49,
+   "raw_gust": 51
   },
   {
    "date": "2027-01-02",
-   "max": 15.4,
-   "raw_max": 13.9,
-   "min": 5.5,
-   "raw_min": 7.0,
-   "rain_prob": 14,
-   "rain_mm": 0.8,
-   "gust": 42,
-   "raw_gust": 35
+   "max": 16.3,
+   "raw_max": 15.1,
+   "min": 8.6,
+   "raw_min": 9.4,
+   "rain_prob": 3,
+   "rain_mm": 0.0,
+   "gust": 51,
+   "raw_gust": 52
   },
   {
    "date": "2027-01-03",
-   "max": 15.7,
-   "raw_max": 14.7,
-   "min": 8.9,
-   "raw_min": 9.8,
-   "rain_prob": 18,
-   "rain_mm": 1.6,
-   "gust": 59,
+   "max": 15.5,
+   "raw_max": 14.2,
+   "min": 6.9,
+   "raw_min": 8.0,
+   "rain_prob": 4,
+   "rain_mm": 0.3,
+   "gust": 66,
    "raw_gust": 60
+  },
+  {
+   "date": "2027-01-04",
+   "max": 14.6,
+   "raw_max": 13.4,
+   "min": 4.8,
+   "raw_min": 6.7,
+   "rain_prob": 4,
+   "rain_mm": 0.1,
+   "gust": 57,
+   "raw_gust": 49
   }
  ],
  "use": true,
  "hourly": {
-  "pairs": 130,
+  "pairs": 154,
   "need": 720,
   "rain_hours": 0
  },
  "persist": {
-  "samples": 129,
+  "samples": 153,
   "need": 720
  },
  "rain": {
@@ -161,22 +161,22 @@
   "method": "regresión",
   "methods": {
    "regresión": 0.071,
-   "árboles": 0.084,
-   "media": 0.072
+   "árboles": 0.086,
+   "media": 0.073
   }
  },
  "gust": {
   "mae_ia": 6.1,
-  "mae_best": 7.1,
+  "mae_best": 6.7,
   "best": "Météo-France",
   "test_days": 60,
   "use": true,
   "method": "media",
   "methods": {
-   "regresión": 6.297,
-   "árboles": 6.205,
-   "media": 6.096
+   "regresión": 6.588,
+   "árboles": 6.117,
+   "media": 6.086
   }
  },
- "updated": "2026-12-27T04:00:51+00:00"
+ "updated": "2026-12-28T04:00:49+00:00"
 }
