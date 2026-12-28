@@ -63,10 +63,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         run: python3 tools/boya.py
-      - name: Explorar fuentes (temporal)
+      - name: Polen medido, nivel del mar, terremotos y visibilidad
         continue-on-error: true
-        timeout-minutes: 3
-        run: python3 tools/explora2.py
+        timeout-minutes: 5
+        run: python3 -u tools/extras.py
       - name: Calidad del aire, polen y calima (con IA)
         continue-on-error: true
         timeout-minutes: 8
@@ -117,7 +117,7 @@ jobs:
           # si solo cambia la hora de "updated", no se guarda (salvo una vez por hora, para que se vea que la tarea sigue viva)
           python3 - <<'PY'
           import json, subprocess, datetime
-          for f in ["avisos.json", "meteocat.json", "clima.json", "observacion.json", "xema.json", "boya.json", "mos.json", "calidad.json", "verificacion.json", "historial.json", "extremos.json", "rayos.json"]:
+          for f in ["avisos.json", "meteocat.json", "clima.json", "observacion.json", "xema.json", "boya.json", "mos.json", "calidad.json", "verificacion.json", "historial.json", "extremos.json", "rayos.json", "aire.json", "extras.json"]:
               try:
                   new = json.load(open(f))
                   old = json.loads(subprocess.run(["git", "show", "HEAD:" + f], capture_output=True, text=True, check=True).stdout)
@@ -139,7 +139,7 @@ jobs:
                   subprocess.run(["git", "checkout", "HEAD", "--", f])
                   print("Sin cambios:", f)
           PY
-          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json mos.json calidad.json verificacion.json datos/prevision_archivo.json datos/horas_aemet.json datos/horas_meteocat.json datos/meteocat_otras.json datos/horas_boya.json datos/mar_prevision.json aire.json datos/aire_medido.json datos/aire_prevision.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
+          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json mos.json calidad.json verificacion.json datos/prevision_archivo.json datos/horas_aemet.json datos/horas_meteocat.json datos/meteocat_otras.json datos/horas_boya.json datos/mar_prevision.json aire.json datos/aire_medido.json datos/aire_prevision.json extras.json datos/polen_xac.json datos/nivel_mar.json datos/visibilidad.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
           git config user.name "avisos-bot"
           git config user.email "avisos-bot@users.noreply.github.com"
