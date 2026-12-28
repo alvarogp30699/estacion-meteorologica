@@ -63,6 +63,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         run: python3 tools/boya.py
+      - name: Explorar datos de aire (temporal)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 tools/aire_explora.py
       - name: Previsión del mar del día (para la IA del mar)
         continue-on-error: true
         timeout-minutes: 1
