@@ -825,3 +825,7 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
 @media (min-width: 901px) and (min-height: 861px) {
   #app.wide #row3, #app.evening #row3 { display: -webkit-flex !important; display: flex !important; }
 }
+
+/* fila Mar · Sol · Aire: tres tarjetas, letra un poco menor para que quepan */
+#row3 .stat .v { font-size: 0.86em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#row3 .stat .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -45,6 +45,7 @@
     boyaUrl: def(C.boyaUrl, 'boya.json'),
     verifUrl: def(C.verifUrl, 'verificacion.json'),
     mosUrl: def(C.mosUrl, 'mos.json'),
+    aireUrl: def(C.aireUrl, 'aire.json'),
     calidadUrl: def(C.calidadUrl, 'calidad.json'),
     keyExpiry: def(C.keyExpiry, { 'Meteocat': '2027-12-14' }),
     extUrl: def(C.extUrl, 'extremos.json'),
@@ -1741,12 +1742,42 @@
   var AIR = null;
   var AQI_TXT = [[20, 'Buena'], [40, 'Razonable'], [60, 'Regular'], [80, 'Mala'], [100, 'Muy mala'], [1e9, 'Extremadamente mala']];
   var POLLEN = { alder_pollen: ['Aliso', 10, 100], birch_pollen: ['Abedul', 10, 100], grass_pollen: ['Gramíneas', 10, 50], mugwort_pollen: ['Artemisa', 10, 50], olive_pollen: ['Olivo', 50, 200], ragweed_pollen: ['Ambrosía', 10, 50] };
+  var AIRJ = null;
+  var NIVEL_AIRE = ['Buena', 'Razonable', 'Regular', 'Mala', 'Muy mala', 'Extremadamente mala'];
+  var COL_AIRE = ['#3DDC84', '#9BE15D', '#FFD166', '#FF9F43', '#FF6B6B', '#C77DFF'];
+  var NOM_CONT = { o3: 'Ozono', no2: 'Dióxido de nitrógeno', pm10: 'Partículas PM10', pm25: 'Partículas PM2,5', so2: 'Dióxido de azufre' };
+  function dustTxt(v) { return v == null ? '' : (v >= 100 ? 'calima fuerte' : (v >= 50 ? 'calima' : (v >= 20 ? 'algo de polvo' : ''))); }
+  function renderAir() {
+    var el = $('air');
+    if (!el || !AIR) { return; }
+    var lv = AIR.lvl != null ? AIR.lvl : null;
+    if (lv == null && AIR.aqi != null) { for (var q = 0; q < AQI_TXT.length; q++) { if (AIR.aqi < AQI_TXT[q][0]) { lv = q; break; } } }
+    el.innerHTML = lv == null ? '--' : '<span style="color:' + COL_AIRE[lv] + '">' + NIVEL_AIRE[lv] + '</span>';
+    var d = dustTxt(AIR.dust);
+    setSub('air-s', 'Polen ' + pollenTxt(AIR.pollen) + (d ? ' · ' + d : ''), (AIR.pollen && AIR.pollen.level === 2) || lv >= 3 || AIR.dust >= 50 ? 'warn' : '');
+  }
   function loadAir() {
-    if (cfg.demo) { AIR = { aqi: 18, pollen: { name: 'Gramíneas', level: 0 } }; return; }
+    if (cfg.demo) { AIR = { aqi: 18, lvl: 0, pollen: { name: 'Gramíneas', level: 0 }, dust: 0 }; renderAir(); return; }
+    /* en casa: aire.json (modelo europeo corregido por la IA con lo medido en Vila-seca, polen y calima) */
+    if (isHome && cfg.aireUrl) {
+      getJSON(cfg.aireUrl + '?t=' + Math.floor(Date.now() / 600000), function (j) {
+        AIRJ = j;
+        var nw = j.now || {}, d0 = (j.days || [])[0] || {};
+        AIR = { lvl: nw.lvl, aqi: nw.lvl != null ? nw.lvl * 20 + 10 : null, pm25: nw.pm25, dust: nw.dust,
+          pollen: { name: d0.pollen_main || '', level: d0.pollen_lvl || 0 } };
+        renderAir();
+        if (W) { renderWeather(W); }
+      }, function () { AIRJ = null; loadAirModel(); });
+      return;
+    }
+    AIRJ = null;
+    loadAirModel();
+  }
+  function loadAirModel() {
     var url = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + cfg.lat + '&longitude=' + cfg.lon +
-      '&current=european_aqi,pm2_5,pm10&hourly=' + Object.keys(POLLEN).join(',') + '&forecast_days=1&timezone=' + encodeURIComponent(TZ);
+      '&current=european_aqi,pm2_5,pm10,dust&hourly=' + Object.keys(POLLEN).join(',') + '&forecast_days=1&timezone=' + encodeURIComponent(TZ);
     getJSON(url, function (d) {
-      var a = { aqi: d.current ? d.current.european_aqi : null, pm25: d.current ? d.current.pm2_5 : null, pollen: null };
+      var a = { aqi: d.current ? d.current.european_aqi : null, pm25: d.current ? d.current.pm2_5 : null, dust: d.current ? d.current.dust : null, pollen: null };
       if (d.hourly) {
         var best = null;
         for (var k in POLLEN) {
@@ -1759,6 +1790,7 @@
         a.pollen = best;
       }
       AIR = a;
+      renderAir();
       if (W) { renderWeather(W); }
     }, function () { /* se mantiene el último dato */ });
   }
@@ -2249,8 +2281,8 @@
   var IC_SUN = SUN;
 
   function openStat(k) {
-    if (!W) { return; }
-    var h = W.hourly, d = W.daily, wnd, pts = [], i, j, f;
+    if (!W && k !== 'air') { return; }
+    var h = W ? W.hourly : null, d = W ? W.daily : null, wnd, pts = [], i, j, f;
     if (k === 'wind') {
       wnd = hourWindow(24, 24);
       var gmax = { v: -1 }, gpast = { v: -1 };
@@ -2368,6 +2400,43 @@
           buildChart(mp, { nowIdx: ni, aColor: '#5EC8FF', yMin: 0, minSpan: 1, every: 1, arrows: true, arrowEvery: 6, fmt: function (v) { return fmtNum(v, 1) + ' m'; } }) +
           legend([['#5EC8FF', 'altura de ola (m), próximos 3 días']]) + '<div class="ch-sub">Las flechas indican hacia dónde van las olas · ' + (iaMar ? 'previsión corregida con IA (boya de Tarragona)' : 'previsión de modelo') + ' · no apta para navegación</div>' + seaIaHtml();
       }, function () { var el = $('sea-body'); if (el) { el.textContent = 'Sin conexión.'; } });
+    } else if (k === 'air') {
+      var J = AIRJ, nwA = J && J.now, body = '';
+      if (nwA) {
+        var lvA = nwA.lvl, fa = [['Calidad del aire', lvA != null ? NIVEL_AIRE[lvA] : '--', nwA.main ? 'manda: ' + NOM_CONT[nwA.main].toLowerCase() : '']];
+        var cs = ['o3', 'no2', 'pm10', 'pm25', 'so2'];
+        for (var ci = 0; ci < cs.length; ci++) { if (nwA[cs[ci]] != null) { fa.push([NOM_CONT[cs[ci]], Math.round(nwA[cs[ci]]) + ' µg/m³', (J.corrected || []).indexOf(cs[ci]) >= 0 ? 'corregido con IA' : 'modelo']); } }
+        if (nwA.dust != null) { fa.push(['Polvo del Sáhara', Math.round(nwA.dust) + ' µg/m³', dustTxt(nwA.dust) || 'sin calima']); }
+        body += factsHtml(fa);
+        /* próximas 72 h: nivel de cada hora con el contaminante que manda */
+        var ap = [], ani = 0;
+        for (var ai = 0; ai < (J.hours || []).length; ai++) {
+          var hA = J.hours[ai], dA = new Date(hA.t);
+          ap.push({ d: dA, a: hA.idx != null ? hA.idx : null, lab: dA.getHours() === 0 ? DOW[dA.getDay()] : (dA.getHours() % 6 === 0 ? pad(dA.getHours()) : '') });
+        }
+        if (ap.length) { body += buildChart(ap, { nowIdx: ani, aColor: '#9BE15D', yMin: 0, yMax: 60, every: 1, fmt: function (v) { return v < 5 ? '' : (v < 20 ? 'Buena' : (v < 40 ? 'Razon.' : (v < 60 ? 'Regul.' : (v < 80 ? 'Mala' : 'M. mala')))); } }) + legend([['#9BE15D', 'índice europeo, próximos 3 días (arriba = peor)']]); }
+        /* por días: aire, polen y calima */
+        var pd = '';
+        for (var di2 = 0; di2 < (J.days || []).length; di2++) {
+          var dd4 = J.days[di2], ddd = parseLocal(dd4.date + 'T12:00');
+          pd += '<div class="pt"><b>' + (di2 === 0 ? 'Hoy' : DOW[ddd.getDay()]) + '</b><span>' + (dd4.lvl != null ? 'aire ' + NIVEL_AIRE[dd4.lvl].toLowerCase() : '') +
+            ' · polen ' + ['bajo', 'moderado', 'alto'][dd4.pollen_lvl || 0] + (dd4.pollen_main ? ' (' + dd4.pollen_main.toLowerCase() + ')' : '') + (dustTxt(dd4.dust) ? ' · ' + dustTxt(dd4.dust) : '') + '</span></div>';
+        }
+        body += '<div class="al-k">Próximos días</div><div class="dp-parts">' + pd + '</div>';
+        var ml = J.measured_last;
+        if (ml && ml.t) {
+          var mt = new Date(ml.t), mtx = [];
+          for (var mc = 0; mc < cs.length; mc++) { if (ml[cs[mc]] != null) { mtx.push(NOM_CONT[cs[mc]].replace('Partículas ', '').replace('Dióxido de ', '') + ' ' + Math.round(ml[cs[mc]])); } }
+          body += '<div class="al-k">Último dato oficial medido · ' + esc(J.station) + '</div><ul class="cur-l"><li>' + mt.getDate() + '/' + (mt.getMonth() + 1) + ' ' + hhmm(mt) + ': ' + mtx.join(' · ') + ' µg/m³</li><li class="dim">La Generalitat publica las mediciones con unos días de retraso; sirven para que la IA aprenda</li></ul>';
+        }
+        var iaA = J.ia || {}, li = '';
+        for (var ic in iaA) { if (iaA.hasOwnProperty(ic) && NOM_CONT[ic]) { var v2 = iaA[ic]; li += '<li>' + NOM_CONT[ic] + ': ' + (v2.mae_ia != null ? 'error ' + Math.round(v2.mae_model) + ' → <b>' + Math.round(v2.mae_ia) + ' µg/m³</b>' + (v2.use ? '' : ' (no mejora, no se aplica)') : 'aprendiendo (' + v2.days + ' de ' + v2.need + ' días)') + '</li>'; } }
+        if (li) { body += '<div class="al-k">IA del aire (prueba con días que no ha visto)</div><ul class="cur-l">' + li + '</ul>'; }
+        body += '<div class="ch-sub">Previsión: CAMS (Copernicus) · medido: XVPCA, Generalitat de Catalunya</div>';
+      } else {
+        body = factsHtml([['Calidad del aire', AIR && AIR.aqi != null ? aqiTxt(AIR.aqi) : '--', 'modelo europeo CAMS'], ['Polen', pollenTxt(AIR && AIR.pollen), ''], ['Calima', AIR && AIR.dust != null ? Math.round(AIR.dust) + ' µg/m³' : '--', AIR ? dustTxt(AIR.dust) : '']]);
+      }
+      showPanel(iconSvg('<path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h15a3 3 0 1 1-3 3"/><path d="M3 16h7"/>', '#9BE15D'), 'Aire · ' + esc(cfg.name), $('air').textContent, body);
     } else if (k === 'sun') {
       var rows = '';
       for (i = 0; i < d.time.length; i++) {
@@ -3782,7 +3851,7 @@
     $('now').onclick = openHistory;
     /* tarjeta «Mañana»: abre el detalle de ese día */
     $('tomorrow').onclick = function () { openDay(now().getHours() < 12 ? 0 : 1); };
-    var cards = { 'wind': 'wind', 'hum': 'hum', 'rain': 'rain', 'press': 'press', 'sea': 'sea', 'sun': 'sun' };
+    var cards = { 'wind': 'wind', 'hum': 'hum', 'rain': 'rain', 'press': 'press', 'sea': 'sea', 'sun': 'sun', 'air': 'air' };
     for (var ck in cards) {
       if (cards.hasOwnProperty(ck)) {
         (function (key) { var el = $(key); if (el && el.parentNode) { el.parentNode.className += ' tap'; el.parentNode.onclick = function () { openStat(key); }; } })(ck);
