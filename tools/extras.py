@@ -149,11 +149,17 @@ def nivel():
     # error medio de la previsión en las últimas 48 h (para saber cuánto fiarse)
     fcd = {f["t"]: f["cm"] for f in fc}
     pares = [(h["cm"], fcd[h["t"]]) for h in horas if h["t"] in fcd]
-    sesgo = round(sum(a - b for a, b in pares) / len(pares), 1) if len(pares) >= 12 else None
+    # el modelo usa otra referencia de altura: se alinea con lo medido y se guarda cuánto se desvía después
+    sesgo = sum(a - b for a, b in pares) / len(pares) if len(pares) >= 12 else None
+    err = round(sum(abs(a - b - sesgo) for a, b in pares) / len(pares), 1) if sesgo is not None else None
+    if sesgo is None:
+        fc = []
+    else:
+        fc = [{"t": f["t"], "cm": round(f["cm"] + sesgo, 1)} for f in fc]
     print("Nivel del mar: %d horas nuevas · %d en total · ahora %+.0f cm" % (nuevos, len(hist), (ult[1] - media) * 100))
     return {"_leido": ahora.isoformat(timespec="seconds"), "t": ult[0].replace(" ", "T") + "Z",
             "cm": round((ult[1] - media) * 100, 1), "days": round(len(ult30) / 24, 1), "hours": horas,
-            "fc": [f for f in fc if f["t"] >= lim48], "fc_bias": sesgo, "station": "Puerto de Tarragona"}
+            "fc": [f for f in fc if f["t"] >= lim48], "fc_err": err, "station": "Puerto de Tarragona"}
 
 
 if toca(prev, "nivel", 25):

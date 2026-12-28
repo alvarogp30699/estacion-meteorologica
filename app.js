@@ -46,6 +46,7 @@
     verifUrl: def(C.verifUrl, 'verificacion.json'),
     mosUrl: def(C.mosUrl, 'mos.json'),
     aireUrl: def(C.aireUrl, 'aire.json'),
+    extrasUrl: def(C.extrasUrl, 'extras.json'),
     calidadUrl: def(C.calidadUrl, 'calidad.json'),
     keyExpiry: def(C.keyExpiry, { 'Meteocat': '2027-12-14' }),
     extUrl: def(C.extUrl, 'extremos.json'),
@@ -212,7 +213,7 @@
     return 'https://api.open-meteo.com/v1/forecast' +
       '?latitude=' + cfg.lat + '&longitude=' + cfg.lon +
       '&current=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl' +
-      '&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day,pressure_msl,cape,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,visibility,uv_index' +
+      '&hourly=temperature_2m,apparent_temperature,cloud_cover,precipitation_probability,precipitation,weather_code,is_day,pressure_msl,cape,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,visibility,uv_index' +
       '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max,wind_gusts_10m_max,wind_speed_10m_max,wind_direction_10m_dominant,daylight_duration' +
       '&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=8' +
       '&past_hours=24&forecast_hours=120' +
@@ -695,9 +696,10 @@
   }
 
   function loadHist() {
-    if (cfg.demo) { HIST = demoHist(); EXT = demoExt(); renderRecord(); return; }
+    if (cfg.demo) { HIST = demoHist(); EXT = demoExt(); loadExtras(); renderRecord(); return; }
     if (cfg.extUrl) { getJSON(cfg.extUrl + '?t=' + Math.floor(Date.now() / 3600000), function (d) { if (d && d.rec) { EXT = d; renderRecord(); } }, function () { /* sin récords */ }); }
     loadMos();
+    loadExtras();
     if (cfg.calidadUrl) { getJSON(cfg.calidadUrl + '?t=' + Math.floor(Date.now() / 900000), function (c) { CALIDAD = c; }, function () { /* nada */ }); }
     if (cfg.verifUrl) { getJSON(cfg.verifUrl + '?t=' + Math.floor(Date.now() / 3600000), function (d) { VERIF = d; }, function () { /* sin verificación */ }); }
     if (!cfg.histUrl) { return; }
@@ -1186,7 +1188,9 @@
       var dy = W.current.temperature_2m - h.temperature_2m[idx - 24];
       if (Math.abs(dy) >= 4) { ex.push(Math.round(Math.abs(dy)) + '° ' + (dy > 0 ? 'más' : 'menos') + ' que ayer a esta hora'); }
     }
-    SUMEXTRA = ex;
+    var notes = [];
+    try { notes = indexNotes(); } catch (e) { notes = []; }
+    SUMEXTRA = notes.concat(ex);
     return out.join('. ') + '.';
   }
   function tomorrowPhrase(j) {
@@ -1212,6 +1216,7 @@
   function extraHtml() {
     if (!SUMEXTRA.length) { return ''; }
     var t = SUMEXTRA[sumIdx % SUMEXTRA.length];
+    if (typeof t === 'object') { return '<span class="sx ix" id="sumx">' + t.i + ' ' + esc(t.t) + (SUMEXTRA.length > 1 ? ' <i>' + (sumIdx % SUMEXTRA.length + 1) + '/' + SUMEXTRA.length + '</i>' : '') + '</span>'; }
     return '<span class="sx" id="sumx">✨ ' + esc(t) + (SUMEXTRA.length > 1 ? ' <i>' + (sumIdx % SUMEXTRA.length + 1) + '/' + SUMEXTRA.length + '</i>' : '') + '</span>';
   }
   /* sin avisos: la frase va dentro de la franja verde; con aviso, en una línea propia debajo.
@@ -1228,13 +1233,18 @@
       el.innerHTML = esc(SUMMARY) + extraHtml();
       el.className = SUMMARY ? 'on' : '';
     }
-    var sx = $('sumx'); if (sx) { sx.onclick = function (ev) { if (ev.stopPropagation) { ev.stopPropagation(); } openHistory(); }; }
+    var sx = $('sumx'); if (sx) { sx.onclick = sumClick; }
     clearTimeout(sumTimer);
-    if (SUMEXTRA.length > 1) { sumTimer = setTimeout(function () { sumIdx++; var x = $('sumx'); if (x) { x.outerHTML = extraHtml(); var y = $('sumx'); if (y) { y.onclick = function (ev) { if (ev.stopPropagation) { ev.stopPropagation(); } openHistory(); }; } } placeSummaryTick(); }, 12000); }
+    if (SUMEXTRA.length > 1) { sumTimer = setTimeout(function () { sumIdx++; var x = $('sumx'); if (x) { x.outerHTML = extraHtml(); var y = $('sumx'); if (y) { y.onclick = sumClick; } } placeSummaryTick(); }, 12000); }
+  }
+  function sumClick(ev) {
+    if (ev && ev.stopPropagation) { ev.stopPropagation(); }
+    var t = SUMEXTRA[sumIdx % SUMEXTRA.length];
+    if (typeof t === 'object') { openIndices(); } else { openHistory(); }
   }
   function placeSummaryTick() {
     clearTimeout(sumTimer);
-    if (SUMEXTRA.length > 1) { sumTimer = setTimeout(function () { sumIdx++; var x = $('sumx'); if (x) { x.outerHTML = extraHtml(); var y = $('sumx'); if (y) { y.onclick = function (ev) { if (ev.stopPropagation) { ev.stopPropagation(); } openHistory(); }; } } placeSummaryTick(); }, 12000); }
+    if (SUMEXTRA.length > 1) { sumTimer = setTimeout(function () { sumIdx++; var x = $('sumx'); if (x) { x.outerHTML = extraHtml(); var y = $('sumx'); if (y) { y.onclick = sumClick; } } placeSummaryTick(); }, 12000); }
   }
 
   /* ======================= Satélite (nubes) ======================= */
@@ -1669,6 +1679,8 @@
       ['Sol', d.sunrise ? hhmm(parseLocal(d.sunrise[j])) + ' – ' + hhmm(parseLocal(d.sunset[j])) : '--', d.uv_index_max ? 'UV máx. ' + Math.round(d.uv_index_max[j] || 0) : '']
     ];
     if (j === 0 && AIR) { facts.push(['Aire', AIR.aqi != null ? aqiTxt(AIR.aqi) : '--', 'Polen ' + pollenTxt(AIR.pollen)]); }
+    var sbd = null; try { sbd = sportBest(j); } catch (e) { sbd = null; }
+    if (sbd) { facts.push(['Deporte', sportTxt(sbd.s), 'mejor de ' + hNum(sbd.i) + ' a ' + (hNum(sbd.i) + 2) + ' h']); }
     var fh = '';
     for (k = 0; k < facts.length; k++) { fh += '<div class="f"><div class="l">' + facts[k][0] + '</div><div class="v">' + facts[k][1] + '</div><div class="s">' + facts[k][2] + '</div></div>'; }
 
@@ -1680,8 +1692,10 @@
       '<div class="dp-facts">' + fh + '</div>' +
       '<div class="dp-parts">' + resumen.join('') + '</div>' +
       '<div class="dp-hours">' + cols + '</div>' + confHtml(confFor(key)) +
+      (j <= 1 ? '<button type="button" class="ix-btn" id="dp-ix">Índices: deporte, UV, estrellas, calor y heladas →</button>' : '') +
       '<div class="dp-foot">Previsión del modelo (Open-Meteo) · toca fuera para cerrar · se cierra sola en 30 s</div></div>';
     $('daypanel').className = 'on';
+    var ixb = $('dp-ix'); if (ixb) { ixb.onclick = function (ev) { if (ev.stopPropagation) { ev.stopPropagation(); } openIndices(); }; }
     var ds = $('days').children;
     for (k = 0; k < ds.length; k++) { ds[k].className = 'day' + (k === j ? ' sel' : ''); }
     clearTimeout(dayTimer);
@@ -1759,8 +1773,9 @@
       ch.style.visibility = lv == null ? 'hidden' : '';
       ch.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } openStat('air'); };
     }
-    var d = dustTxt(AIR.dust);
-    setSub('air-s', 'Polen ' + pollenTxt(AIR.pollen) + (d ? ' · ' + d : ''), (AIR.pollen && AIR.pollen.level === 2) || lv >= 3 || AIR.dust >= 50 ? 'warn' : '');
+    var d = dustTxt(AIR.dust), pm = isHome ? polenMedido() : null;
+    var pt = pm ? 'Polen ' + POL_NIV[pm.max_lvl] + (pm.main && pm.max_lvl >= 2 ? ' (' + pm.main.toLowerCase() + ')' : '') : 'Polen ' + pollenTxt(AIR.pollen);
+    setSub('air-s', pt + (d ? ' · ' + d : ''), (pm ? pm.max_lvl >= 3 : (AIR.pollen && AIR.pollen.level === 2)) || lv >= 3 || AIR.dust >= 50 ? 'warn' : '');
   }
   function loadAir() {
     if (cfg.demo) { AIR = { aqi: 18, lvl: 0, pollen: { name: 'Gramíneas', level: 0 }, dust: 0 }; renderAir(); return; }
@@ -1802,6 +1817,275 @@
   }
   function aqiTxt(v) { for (var i = 0; i < AQI_TXT.length; i++) { if (v < AQI_TXT[i][0]) { return AQI_TXT[i][1]; } } return ''; }
   function pollenTxt(p) { return p ? ['bajo', 'moderado', 'alto'][p.level] + (p.level ? ' (' + p.name.toLowerCase() + ')' : '') : '--'; }
+
+  /* ======================= Índices: UV, deporte, estrellas, calor y heladas, niebla, nivel del mar, terremotos ======================= */
+  /* extras.json lo genera la tarea de GitHub: polen medido (XAC Tarragona), mareógrafo del puerto de Tarragona,
+     terremotos (EMSC/IGN) y visibilidad del aeropuerto de Reus (METAR). Todo medido. */
+  var EXTRAS = null;
+  function loadExtras() {
+    if (cfg.demo) { EXTRAS = demoExtras(); renderAir(); if (W) { renderSummary(); } return; }
+    if (!cfg.extrasUrl) { return; }
+    getJSON(cfg.extrasUrl + '?t=' + Math.floor(Date.now() / 600000), function (x) { EXTRAS = x; renderAir(); if (W) { renderSummary(); } }, function () { /* se mantiene lo último */ });
+  }
+  function demoExtras() {
+    var t = new Date(now().getTime() - 3600000), hs = [], fc = [];
+    for (var i = -47; i <= 0; i++) { var d = new Date(t.getTime() + i * 3600000); hs.push({ t: d.toISOString().slice(0, 13) + ':00Z', cm: Math.round(12 * Math.sin(i / 12.4 * 2 * Math.PI) + 6) }); }
+    for (i = -47; i <= 48; i++) { var d2 = new Date(t.getTime() + i * 3600000); fc.push({ t: d2.toISOString().slice(0, 13) + ':00Z', cm: Math.round(12 * Math.sin(i / 12.4 * 2 * Math.PI) + 4) }); }
+    return { polen: { start: '2026-12-28', end: '2027-01-10', station: 'Tarragona', max_lvl: 2, main: 'Parietaria', url: 'https://aerobiologia.cat/pia/es/forecast/tarragona', weeks: 1,
+        types: [{ name: 'Parietaria', lvl: 2, trend: '=' }, { name: 'Cipreses', lvl: 1, trend: 'A' }, { name: 'Gramíneas', lvl: 1, trend: '=' }, { name: 'Cladosporium', lvl: 3, trend: '=', spore: true }] },
+      nivel: { t: t.toISOString(), cm: 6, days: 30, hours: hs, fc: fc, fc_err: 3.1, station: 'Puerto de Tarragona' },
+      sismos: { list: [{ t: new Date(now().getTime() - 5 * 3600000).toISOString(), mag: 2.4, km: 38, depth: 8, region: 'Costa de Tarragona', lat: 40.9, lon: 1.5 }, { t: '2026-12-20T03:10:00Z', mag: 1.6, km: 120, depth: 10, region: 'Spain', lat: 41.9, lon: 2.3 }] },
+      visib: { t: t.toISOString(), km: 10, wx: '', fog: false, mist: false, hours: [], station: 'Aeropuerto de Reus' } };
+  }
+  function freshIso(t, min) { return t && (now().getTime() - new Date(t).getTime()) < min * 60000; }
+  var POL_NIV = ['nulo', 'bajo', 'medio', 'alto', 'muy alto'];
+  /* polen medido esta semana en Tarragona (si es de la semana en curso) */
+  function polenMedido() {
+    var p = EXTRAS && EXTRAS.polen;
+    if (!p || !p.types || !p.end) { return null; }
+    if (parseLocal(p.end + 'T23:59') < now()) { return null; }
+    return p;
+  }
+
+  /* --- UV --- */
+  var UV_TXT = ['Bajo', 'Moderado', 'Alto', 'Muy alto', 'Extremo'];
+  function uvLvl(v) { return v == null ? null : (v < 3 ? 0 : (v < 6 ? 1 : (v < 8 ? 2 : (v < 11 ? 3 : 4)))); }
+  function dayIdx(key) { var h = W.hourly, out = []; for (var k = 0; k < h.time.length; k++) { if (String(h.time[k]).slice(0, 10) === key) { out.push(k); } } return out; }
+  function uvDay(j) {
+    var h = W.hourly, key = String(W.daily.time[j]), ix = dayIdx(key), a = -1, b = -1, mx = 0, mi = -1;
+    if (!h.uv_index) { return null; }
+    for (var k = 0; k < ix.length; k++) { var v = h.uv_index[ix[k]] || 0; if (v > mx) { mx = v; mi = ix[k]; } if (v >= 2.5) { if (a < 0) { a = ix[k]; } b = ix[k]; } }
+    if (W.daily.uv_index_max && W.daily.uv_index_max[j] != null) { mx = Math.max(mx, W.daily.uv_index_max[j]); }
+    return { max: mx, lvl: uvLvl(Math.round(mx)), from: a, to: b, peak: mi };
+  }
+
+  /* --- Para hacer deporte: nota de 0 a 100 por hora y motivos --- */
+  function cloudOf(i) {
+    var h = W.hourly;
+    if (h.cloud_cover && h.cloud_cover[i] != null) { return h.cloud_cover[i]; }
+    var c = h.weather_code[i];
+    return c === 0 ? 5 : (c === 1 ? 25 : (c === 2 ? 55 : (c === 3 ? 95 : 90)));
+  }
+  function airIdxAt(t) {
+    if (!AIRJ || !AIRJ.hours) { return null; }
+    var k = t.toISOString().slice(0, 13) + ':00Z';
+    for (var q = 0; q < AIRJ.hours.length; q++) { if (AIRJ.hours[q].t === k) { return AIRJ.hours[q]; } }
+    return null;
+  }
+  function sportScore(i) {
+    var h = W.hourly, s = 100, why = [];
+    var t = h.apparent_temperature && h.apparent_temperature[i] != null ? h.apparent_temperature[i] : h.temperature_2m[i];
+    var pen = function (v, w) { if (v > 0) { s -= v; why.push([v, w]); } };
+    if (t < 8) { pen((8 - t) * 4, 'frío'); }
+    if (t > 20) { pen((t - 20) * 5 + (t > 30 ? (t - 30) * 5 : 0), 'calor'); }
+    var mm = h.precipitation[i] || 0, pr = h.precipitation_probability[i] || 0;
+    pen(mm >= 1 ? 70 : (mm >= 0.2 ? 50 : pr * 0.35), mm >= 0.2 ? 'lluvia' : 'posible lluvia');
+    if (h.weather_code[i] >= 95) { pen(90, 'tormenta'); }
+    var w = h.wind_speed_10m ? h.wind_speed_10m[i] : 0, g = h.wind_gusts_10m ? h.wind_gusts_10m[i] : 0;
+    pen(Math.max(0, (w - 20) * 1.5) + Math.max(0, g - 45), 'viento');
+    var uv = h.uv_index ? h.uv_index[i] || 0 : 0;
+    pen(uv >= 6 ? (uv - 5) * 6 : 0, 'UV alto');
+    var aq = airIdxAt(parseLocal(h.time[i]));
+    if (aq && aq.lvl >= 2) { pen((aq.lvl - 1) * 15, 'aire'); }
+    if (!h.is_day[i]) { pen(20, 'de noche'); }
+    why.sort(function (x, y) { return y[0] - x[0]; });
+    return { s: Math.max(0, Math.min(100, Math.round(s))), why: why, t: t };
+  }
+  var SPORT_TXT = [[80, 'Excelente'], [60, 'Buena'], [40, 'Regular'], [0, 'Mala']];
+  function sportTxt(s) { for (var q = 0; q < SPORT_TXT.length; q++) { if (s >= SPORT_TXT[q][0]) { return SPORT_TXT[q][1]; } } return ''; }
+  /* mejor tramo de 2 h de un día (de 7 a 22 h; hoy, solo lo que queda) */
+  function sportBest(j) {
+    var h = W.hourly, key = String(W.daily.time[j]), ix = dayIdx(key), n = now(), best = null;
+    for (var k = 0; k + 1 < ix.length; k++) {
+      var i = ix[k], hr = parseLocal(h.time[i]).getHours();
+      if (hr < 7 || hr > 21) { continue; }
+      if (parseLocal(h.time[i]).getTime() + 3600000 < n.getTime()) { continue; }
+      var a = sportScore(i), b = sportScore(ix[k + 1]), m = (a.s + b.s) / 2;
+      if (!best || m > best.s) { best = { s: Math.round(m), i: i, why: a.why.concat(b.why) }; }
+    }
+    if (best) { var wh = {}; best.why.sort(function (x, y) { return y[0] - x[0]; }); best.motivos = []; for (k = 0; k < best.why.length && best.motivos.length < 2; k++) { if (best.why[k][0] >= 8 && !wh[best.why[k][1]]) { wh[best.why[k][1]] = 1; best.motivos.push(best.why[k][1]); } } }
+    return best;
+  }
+
+  /* --- Estrellas esta noche: nubes, luna y humedad --- */
+  function moonIllum(d) {
+    var ph = ((d.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000 / 29.530588853) % 1;
+    if (ph < 0) { ph += 1; }
+    return (1 - Math.cos(ph * 2 * Math.PI)) / 2;
+  }
+  function starsTonight() {
+    var h = W.hourly, n = now(), best = null, sum = 0, cnt = 0;
+    for (var i = 0; i < h.time.length; i++) {
+      var d = parseLocal(h.time[i]), dt = (d.getTime() - n.getTime()) / 3600000;
+      if (dt < -1 || dt > 20) { continue; }
+      var hr = d.getHours();
+      if (!(hr >= 21 || hr <= 4)) { continue; }
+      if (h.is_day[i]) { continue; }
+      var s = 100 - cloudOf(i) - ((h.relative_humidity_2m && h.relative_humidity_2m[i] > 85) ? 10 : 0) - ((h.precipitation_probability[i] || 0) > 40 ? 20 : 0);
+      sum += s; cnt++;
+      if (!best || s > best.s) { best = { s: s, i: i }; }
+      if (hr === 4) { break; }
+    }
+    if (!best) { return null; }
+    var il = moonIllum(parseLocal(h.time[best.i])), sc = Math.max(0, Math.round(best.s - il * 35));
+    return { s: sc, i: best.i, moon: Math.round(il * 100), clouds: Math.round(cloudOf(best.i)), avg: Math.round(sum / cnt),
+      txt: sc >= 70 ? 'Muy buena' : (sc >= 50 ? 'Buena' : (sc >= 30 ? 'Regular' : 'Mala')) };
+  }
+
+  /* --- Calor y frío (umbrales de salud) en los próximos 3 días --- */
+  function heatCold() {
+    var d = W.daily, h = W.hourly, out = [];
+    for (var j = 0; j < Math.min(3, d.time.length); j++) {
+      var key = String(d.time[j]), ix = dayIdx(key), amx = -99, amn = 99;
+      for (var k = 0; k < ix.length; k++) { var a = h.apparent_temperature && h.apparent_temperature[ix[k]] != null ? h.apparent_temperature[ix[k]] : h.temperature_2m[ix[k]]; amx = Math.max(amx, a); amn = Math.min(amn, a); }
+      var mx = d.temperature_2m_max[j], mn = d.temperature_2m_min[j], dw = j === 0 ? 'hoy' : (j === 1 ? 'mañana' : DOW_LONG[parseLocal(key + 'T12:00').getDay()]);
+      if (mx >= 40 || amx >= 41) { out.push({ j: j, lvl: 3, t: 'Calor extremo ' + dw + ' (' + Math.round(mx) + '°)', c: 'calor' }); }
+      else if (mx >= 36 || amx >= 38) { out.push({ j: j, lvl: 2, t: 'Calor intenso ' + dw + ' (' + Math.round(mx) + '°)', c: 'calor' }); }
+      else if (mx >= 33 || amx >= 32) { out.push({ j: j, lvl: 1, t: 'Calor ' + dw + ': evita el sol de 12 a 17 h', c: 'calor' }); }
+      if (mn >= 25) { out.push({ j: j, lvl: 2, t: 'Noche tórrida ' + dw + ' (mín. ' + Math.round(mn) + '°)', c: 'calor' }); }
+      else if (mn >= 20) { out.push({ j: j, lvl: 1, t: 'Noche tropical ' + dw + ' (mín. ' + Math.round(mn) + '°)', c: 'calor' }); }
+      if (mn <= 0) { out.push({ j: j, lvl: 2, t: 'Helada ' + dw + ' (mín. ' + fmtNum(mn, 0) + '°)', c: 'frio' }); }
+      else if (mn <= 2) { out.push({ j: j, lvl: 1, t: 'Riesgo de escarcha ' + dw + ' (mín. ' + Math.round(mn) + '°)', c: 'frio' }); }
+      else if (amn <= -2) { out.push({ j: j, lvl: 1, t: 'Frío intenso ' + dw + ' (sensación ' + Math.round(amn) + '°)', c: 'frio' }); }
+    }
+    return out;
+  }
+
+  /* --- Niebla: medida en Reus y prevista por el modelo --- */
+  function fogInfo() {
+    var v = EXTRAS && EXTRAS.visib, h = W ? W.hourly : null, r = { now: null, fc: -1 };
+    if (v && freshIso(v.t, 90)) { r.now = v; }
+    if (h && h.visibility) {
+      var idx = hourIndex(h, W.current);
+      for (var i = idx + 1; i <= idx + 12 && i < h.time.length; i++) { if (h.visibility[i] != null && h.visibility[i] < 1000) { r.fc = i; break; } }
+    }
+    return r;
+  }
+  function visTxt(km) { return km >= 10 ? 'más de 10 km' : (km < 1 ? Math.round(km * 1000) + ' m' : fmtNum(km, km < 3 ? 1 : 0) + ' km'); }
+
+  /* --- Terremotos recientes destacables --- */
+  function quakeNews() {
+    var l = EXTRAS && EXTRAS.sismos && EXTRAS.sismos.list, n = now().getTime();
+    if (!l) { return null; }
+    for (var q = 0; q < l.length; q++) {
+      var e = l[q], age = (n - new Date(e.t).getTime()) / 3600000;
+      if (age <= 24 && (e.mag >= 3 || (e.mag >= 2 && e.km <= 50))) { return e; }
+    }
+    return null;
+  }
+  function bearingTxt(lat, lon) {
+    var y = Math.sin((lon - cfg.lon) * Math.PI / 180) * Math.cos(lat * Math.PI / 180);
+    var x = Math.cos(cfg.lat * Math.PI / 180) * Math.sin(lat * Math.PI / 180) - Math.sin(cfg.lat * Math.PI / 180) * Math.cos(lat * Math.PI / 180) * Math.cos((lon - cfg.lon) * Math.PI / 180);
+    var b = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    return ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(b / 45) % 8];
+  }
+  function agoIso(t) {
+    var m = Math.round((now().getTime() - new Date(t).getTime()) / 60000);
+    return m < 60 ? 'hace ' + m + ' min' : (m < 48 * 60 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' días');
+  }
+
+  /* --- frases para la franja de arriba (de una en una), con prioridad las importantes --- */
+  function indexNotes() {
+    var out = [], hi = [];
+    if (!W) { return out; }
+    var f = fogInfo();
+    if (isHome && f.now && f.now.fog) { hi.push({ t: 'Niebla en Reus ahora: visibilidad ' + visTxt(f.now.km), i: '🌫' }); }
+    else if (f.fc >= 0) { out.push({ t: 'Posible niebla hacia las ' + hNum(f.fc) + ' h', i: '🌫' }); }
+    var qn = isHome ? quakeNews() : null;
+    if (qn) { hi.push({ t: 'Terremoto de magnitud ' + fmtNum(qn.mag, 1) + ' a ' + qn.km + ' km al ' + bearingTxt(qn.lat, qn.lon) + ', ' + agoIso(qn.t), i: '🌍' }); }
+    var nv = isHome && EXTRAS && EXTRAS.nivel;
+    if (nv && freshIso(nv.t, 180) && Math.abs(nv.cm) >= 25) { hi.push({ t: 'Nivel del mar ' + (nv.cm > 0 ? 'alto' : 'bajo') + ': ' + (nv.cm > 0 ? '+' : '') + Math.round(nv.cm) + ' cm sobre lo normal', i: '🌊' }); }
+    var hc = heatCold();
+    for (var q = 0; q < hc.length; q++) { (hc[q].lvl >= 2 || hc[q].j === 0 ? hi : out).push({ t: hc[q].t, i: hc[q].c === 'calor' ? '🌡' : '❄' }); }
+    var n = now(), j0 = n.getHours() >= 20 ? 1 : 0, sb = sportBest(j0);
+    if (sb) { out.push({ t: 'Deporte ' + (j0 ? 'mañana' : 'hoy') + ': ' + sportTxt(sb.s).toLowerCase() + ' de ' + hNum(sb.i) + ' a ' + (hNum(sb.i) + 2) + ' h' + (sb.motivos.length ? ' (' + sb.motivos.join(', ') + ')' : ''), i: '🏃' }); }
+    var uv = uvDay(j0);
+    if (uv && uv.lvl >= 1 && uv.from >= 0) { out.push({ t: 'UV ' + UV_TXT[uv.lvl].toLowerCase() + ' ' + (j0 ? 'mañana' : 'hoy') + ' (' + Math.round(uv.max) + '): protégete de ' + hNum(uv.from) + ' a ' + (hNum(uv.to) + 1) + ' h', i: '☀' }); }
+    var st = n.getHours() >= 15 || n.getHours() < 4 ? starsTonight() : null;
+    if (st && st.s >= 50) { out.push({ t: st.txt + ' noche para ver estrellas, sobre las ' + hNum(st.i) + ' h' + (st.moon >= 60 ? ' (luna ' + st.moon + ' %)' : ''), i: '✦' }); }
+    return hi.concat(out);
+  }
+
+  /* --- panel «Índices de hoy» --- */
+  function sportBarHtml(j) {
+    var h = W.hourly, ix = dayIdx(String(W.daily.time[j])), cells = '', n = now();
+    for (var k = 0; k < ix.length; k++) {
+      var i = ix[k], hr = parseLocal(h.time[i]).getHours();
+      if (hr < 6 || hr > 22) { continue; }
+      var sc = sportScore(i), past = parseLocal(h.time[i]).getTime() + 3600000 < n.getTime();
+      var col = sc.s >= 80 ? '#3DDC84' : (sc.s >= 60 ? '#9BE15D' : (sc.s >= 40 ? '#FFD166' : '#FF6B6B'));
+      cells += '<div class="sp-c' + (past ? ' past' : '') + '" title="' + esc(sportTxt(sc.s)) + '"><i style="height: ' + Math.max(4, Math.round(sc.s * 0.4)) + 'px; background: ' + col + '"></i><span>' + hr + '</span></div>';
+    }
+    return '<div class="sp-bars">' + cells + '</div>';
+  }
+  function openIndices() {
+    if (!W) { return; }
+    var n = now(), j0 = n.getHours() >= 20 ? 1 : 0, body = '', fa = [];
+    var sb0 = sportBest(0), sb1 = sportBest(1), uv = uvDay(j0), st = starsTonight(), hc = heatCold(), f = fogInfo();
+    var sbm = sb0 || sb1, sbw = sb0 ? 'hoy' : 'mañana';
+    fa.push(['Para hacer deporte', sbm ? sportTxt(sbm.s) : '--', sbm ? sbw + ' de ' + hNum(sbm.i) + ' a ' + (hNum(sbm.i) + 2) + ' h' + (sbm.motivos.length ? ' · ' + sbm.motivos.join(', ') : '') : 'sin horas de luz']);
+    var h = W.hourly, idx = hourIndex(h, W.current), uvn = h.uv_index ? h.uv_index[idx] : null;
+    fa.push(['Índice UV', uv ? Math.round(uv.max) + ' · ' + UV_TXT[uv.lvl].toLowerCase() : '--', uv && uv.from >= 0 ? 'protección de ' + hNum(uv.from) + ' a ' + (hNum(uv.to) + 1) + ' h' : (uvn != null ? 'ahora ' + Math.round(uvn) + ' · no hace falta protección' : '')]);
+    fa.push(['Estrellas esta noche', st ? st.txt : '--', st ? 'mejor sobre las ' + hNum(st.i) + ' h · nubes ' + st.clouds + ' % · luna ' + st.moon + ' %' : '']);
+    var vNow = f.now;
+    fa.push(['Visibilidad', vNow ? visTxt(vNow.km) : '--', vNow ? (vNow.fog ? 'niebla' : (vNow.mist ? 'neblina' : 'sin niebla')) + ' · Reus ' + hhmm(new Date(vNow.t)) : (f.fc >= 0 ? 'posible niebla a las ' + hNum(f.fc) + ' h' : 'modelo: sin niebla')]);
+    body += factsHtml(fa);
+    /* deporte por horas */
+    body += '<div class="al-k">Para hacer deporte · hoy</div>' + sportBarHtml(0);
+    if (W.daily.time[1]) { body += '<div class="al-k">Mañana</div>' + sportBarHtml(1); }
+    body += '<div class="ch-sub">Verde: muy bien · amarillo: regular · rojo: mal. Cuenta la sensación térmica (ideal 8–20°), la lluvia, el viento, el UV, la calidad del aire y si es de noche</div>';
+    /* calor y frío */
+    var li = '';
+    for (var q = 0; q < hc.length; q++) { li += '<li>' + (hc[q].c === 'calor' ? '🌡 ' : '❄ ') + esc(hc[q].t) + '</li>'; }
+    body += '<div class="al-k">Calor y frío · próximos 3 días</div><ul class="cur-l">' + (li || '<li>Sin riesgo por calor ni por heladas</li>') + '<li class="dim">Calor desde 33° (o sensación de 32°), noche tropical desde 20° de mínima, escarcha con 2° o menos</li></ul>';
+    /* terremotos */
+    var sl = EXTRAS && EXTRAS.sismos && EXTRAS.sismos.list, ql = '';
+    if (sl) {
+      for (q = 0; q < sl.length && q < 6; q++) {
+        var e = sl[q], de = new Date(e.t);
+        ql += '<li><b>' + fmtNum(e.mag, 1) + '</b> · a ' + e.km + ' km al ' + bearingTxt(e.lat, e.lon) + ' · ' + de.getDate() + '/' + (de.getMonth() + 1) + ' ' + hhmm(de) + (e.depth ? ' · ' + e.depth + ' km de profundidad' : '') + '</li>';
+      }
+      body += '<div class="al-k">Terremotos a menos de 200 km · últimos 30 días</div><ul class="cur-l">' + (ql || '<li>Ninguno de magnitud 1 o más</li>') + '<li class="dim">Por debajo de magnitud 3 casi nunca se notan · fuente: EMSC / IGN</li></ul>';
+    }
+    body += '<div class="ch-sub">Visibilidad: METAR del aeropuerto de Reus · resto: previsión del modelo</div>';
+    showPanel(iconSvg('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', '#FFD27A'), 'Índices · ' + esc(cfg.name), 'Hoy al aire libre', body);
+  }
+
+  /* --- polen medido en el panel del Aire --- */
+  function polenHtml() {
+    var p = isHome ? polenMedido() : null;
+    if (!p) { return ''; }
+    var li = '', di = parseLocal(p.start + 'T12:00'), df = parseLocal(p.end + 'T12:00');
+    var TR = { 'A': ' ↑ subiendo', 'D': ' ↓ bajando', '!': ' ⚠ excepcional', '=': '' };
+    for (var q = 0; q < p.types.length; q++) {
+      var t = p.types[q];
+      if (t.lvl <= 0 && t.trend !== 'A') { continue; }
+      li += '<li>' + (t.spore ? 'Esporas de ' : '') + esc(t.name) + ': <b>' + POL_NIV[t.lvl] + '</b>' + (TR[t.trend] || '') + '</li>';
+    }
+    return '<div class="al-k">Polen medido · captador de ' + esc(p.station) + ' · ' + di.getDate() + '/' + (di.getMonth() + 1) + ' al ' + df.getDate() + '/' + (df.getMonth() + 1) + '</div><ul class="cur-l">' + (li || '<li>Niveles nulos</li>') +
+      '<li class="dim">Fuente: <a href="' + esc(p.url) + '" target="_blank" rel="noopener">Xarxa Aerobiològica de Catalunya (PIA-UAB)</a>, CC BY-NC-SA</li></ul>';
+  }
+  /* --- nivel del mar en el panel del Mar --- */
+  function seaLevelHtml() {
+    var nv = isHome && EXTRAS && EXTRAS.nivel;
+    if (!nv || !nv.hours || !freshIso(nv.t, 360)) { return ''; }
+    var pts = [], byT = {}, q, ni = -1;
+    for (q = 0; q < nv.hours.length; q++) { byT[nv.hours[q].t] = { a: nv.hours[q].cm }; }
+    for (q = 0; q < (nv.fc || []).length; q++) { var f = nv.fc[q]; byT[f.t] = byT[f.t] || {}; byT[f.t].b = f.cm; }
+    var keys = Object.keys(byT).sort();
+    for (q = 0; q < keys.length; q++) {
+      var d = new Date(keys[q]);
+      if (byT[keys[q]].a != null) { ni = pts.length; }
+      pts.push({ d: d, a: byT[keys[q]].a, b: byT[keys[q]].b, lab: d.getHours() === 0 ? DOW[d.getDay()] : (d.getHours() % 6 === 0 ? pad(d.getHours()) : '') });
+    }
+    var cm = Math.round(nv.cm);
+    return '<div class="al-k">Nivel del mar · ' + esc(nv.station) + '</div>' +
+      factsHtml([['Ahora', (cm > 0 ? '+' : '') + cm + ' cm', 'sobre lo normal (media de ' + Math.round(nv.days) + ' días) · ' + hhmm(new Date(nv.t))],
+                 ['Estado', Math.abs(cm) >= 25 ? (cm > 0 ? 'Alto' : 'Bajo') : 'Normal', cm >= 25 ? 'cuidado con temporales en la playa' : (cm <= -25 ? 'presión alta o viento de tierra' : 'marea y presión normales')]]) +
+      buildChart(pts, { nowIdx: ni, aColor: '#5EC8FF', bColor: '#B79CFF', bDash: true, minSpan: 30, every: 1, fmt: function (v) { return (v > 0 ? '+' : '') + Math.round(v); } }) +
+      legend([['#5EC8FF', 'medido (cm)'], ['#B79CFF', 'previsto: marea + viento y presión']]) +
+      '<div class="ch-sub">Mareógrafo del puerto de Tarragona (Puertos del Estado, REDMAR) cada minuto' + (nv.fc_err != null ? ' · la previsión se desvía ±' + fmtNum(nv.fc_err, 0) + ' cm' : '') + '</div>';
+  }
 
   /* ======================= Estación de AEMET (datos medidos) ======================= */
   /* observacion.json lo genera la tarea de GitHub si el repositorio tiene la clave AEMET_API_KEY */
@@ -2404,8 +2688,8 @@
             ['Agua', btOk ? fmtNum(BOYA.temp, 1) + '°' : (mh.sea_surface_temperature && mh.sea_surface_temperature[ni] != null ? fmtNum(mh.sea_surface_temperature[ni], 1) + '°' : '--'), btOk ? 'medida en la boya de Tarragona' : 'temperatura del mar (modelo)']]) +
           '<div class="dp-parts">' + days + '</div>' +
           buildChart(mp, { nowIdx: ni, aColor: '#5EC8FF', yMin: 0, minSpan: 1, every: 1, arrows: true, arrowEvery: 6, fmt: function (v) { return fmtNum(v, 1) + ' m'; } }) +
-          legend([['#5EC8FF', 'altura de ola (m), próximos 3 días']]) + '<div class="ch-sub">Las flechas indican hacia dónde van las olas · ' + (iaMar ? 'previsión corregida con IA (boya de Tarragona)' : 'previsión de modelo') + ' · no apta para navegación</div>' + seaIaHtml();
-      }, function () { var el = $('sea-body'); if (el) { el.textContent = 'Sin conexión.'; } });
+          legend([['#5EC8FF', 'altura de ola (m), próximos 3 días']]) + '<div class="ch-sub">Las flechas indican hacia dónde van las olas · ' + (iaMar ? 'previsión corregida con IA (boya de Tarragona)' : 'previsión de modelo') + ' · no apta para navegación</div>' + seaIaHtml() + seaLevelHtml();
+      }, function () { var el = $('sea-body'); if (el) { el.className = ''; el.innerHTML = '<div class="loc-empty">Sin conexión con la previsión del mar.</div>' + seaLevelHtml(); } });
     } else if (k === 'air') {
       var J = AIRJ, nwA = J && J.now, body = '';
       if (nwA) {
@@ -2438,6 +2722,7 @@
         var iaA = J.ia || {}, li = '';
         for (var ic in iaA) { if (iaA.hasOwnProperty(ic) && NOM_CONT[ic]) { var v2 = iaA[ic]; li += '<li>' + NOM_CONT[ic] + ': ' + (v2.mae_ia != null ? 'error ' + Math.round(v2.mae_model) + ' → <b>' + Math.round(v2.mae_ia) + ' µg/m³</b>' + (v2.use ? '' : ' (no mejora, no se aplica)') : 'aprendiendo (' + v2.days + ' de ' + v2.need + ' días)') + '</li>'; } }
         if (li) { body += '<div class="al-k">IA del aire (prueba con días que no ha visto)</div><ul class="cur-l">' + li + '</ul>'; }
+        body += polenHtml();
         body += '<div class="ch-sub">Previsión: CAMS (Copernicus) · medido: XVPCA, Generalitat de Catalunya</div>';
       } else {
         body = factsHtml([['Calidad del aire', AIR && AIR.aqi != null ? aqiTxt(AIR.aqi) : '--', 'modelo europeo CAMS'], ['Polen', pollenTxt(AIR && AIR.pollen), ''], ['Calima', AIR && AIR.dust != null ? Math.round(AIR.dust) + ' µg/m³' : '--', AIR ? dustTxt(AIR.dust) : '']]);
@@ -2459,7 +2744,9 @@
                    ['Luna', moonHtml(now()), ''],
                    ['Próxima luna llena', dayWord(mn.full) === 'hoy' ? 'hoy' : mn.full.getDate() + ' de ' + MONTHS[mn.full.getMonth()], 'luna nueva: ' + mn.newm.getDate() + ' de ' + MONTHS[mn.newm.getMonth()]]]) +
         '<table class="sun-t"><tr><th></th><th>Salida</th><th>Puesta</th><th>Luz</th><th>UV</th></tr>' + rows + '</table>' +
-        '<div class="al-k">Índice UV de las próximas horas</div>' + buildChart(pts, { h: 150, aColor: '#FFD27A', yMin: 0, yMax: 4, minSpan: 4, fmt: function (v) { return Math.round(v); } }));
+        '<div class="al-k">Índice UV de las próximas horas</div>' + buildChart(pts, { h: 150, aColor: '#FFD27A', yMin: 0, yMax: 4, minSpan: 4, fmt: function (v) { return Math.round(v); } }) +
+        '<button type="button" class="ix-btn" id="sun-ix">Índices: deporte, UV, estrellas, calor y heladas →</button>');
+      var sib = $('sun-ix'); if (sib) { sib.onclick = function (ev) { if (ev.stopPropagation) { ev.stopPropagation(); } openIndices(); }; }
     }
   }
   /* próximas lunas llena y nueva */
@@ -3181,6 +3468,13 @@
     r += stRow('Radar', obsFrames.length ? age <= cfg.radarStaleMin : false, obsFrames.length ? 'imagen de hace ' + age + ' min' : 'sin imágenes');
     if (BAT) { r += stRow('Batería', BAT.charging ? (BAT.level >= cfg.batteryHigh ? null : true) : (BAT.level > cfg.batteryWarn ? null : false), BAT.level + ' % · ' + (BAT.charging ? 'cargando' : 'sin cargar')); }
     if (BOYA) { r += stRow('Boya de Tarragona', boyaFresh(BOYA.time) ? true : null, BOYA.time ? agoTxt(new Date(BOYA.time).getTime()) : 'sin datos', boyaFresh(BOYA.time) ? 'agua ' + fmtNum(BOYA.temp, 1) + '°' + (BOYA.wave_h != null && boyaFresh(BOYA.wave_time) ? ' · olas ' + fmtNum(BOYA.wave_h, 1) + ' m' : ' · olas del modelo') : 'se usa el modelo'); }
+    if (EXTRAS) {
+      var xp = EXTRAS.polen, xn = EXTRAS.nivel, xv = EXTRAS.visib, xs = EXTRAS.sismos;
+      r += stRow('Polen medido (XAC)', polenMedido() ? true : null, xp ? 'semana del ' + xp.start : 'sin datos', xp ? xp.weeks + ' semanas guardadas' : '');
+      r += stRow('Mareógrafo Tarragona', xn && freshIso(xn.t, 180) ? true : null, xn ? agoTxt(new Date(xn.t).getTime()) : 'sin datos', xn ? 'nivel ' + (xn.cm > 0 ? '+' : '') + Math.round(xn.cm) + ' cm' : '');
+      r += stRow('Visibilidad (METAR Reus)', xv && freshIso(xv.t, 90) ? true : null, xv ? agoTxt(new Date(xv.t).getTime()) : 'sin datos', xv ? visTxt(xv.km) : '');
+      r += stRow('Terremotos (EMSC/IGN)', xs ? true : null, xs ? xs.list.length + ' en 30 días' : 'sin datos', '');
+    }
     if (MOS && (MOS.rain || MOS.gust)) { r += stRow('IA de lluvia y rachas', MOS_R || MOS_G ? true : null, (MOS_R ? 'lluvia' : '') + (MOS_R && MOS_G ? ' y ' : '') + (MOS_G ? 'rachas' : '') + (MOS_R || MOS_G ? ' activa' : 'sin aplicar')); }
     if (CALIDAD && CALIDAD.info) { r += stRow('Detección de fallos', true, CALIDAD.info.temp_aprendiendo ? 'aprendiendo lo normal' : 'vigilando', CALIDAD.info.temp_pares ? CALIDAD.info.temp_pares + ' horas comparadas' : ''); }
     if (MOS && MOS.hourly) { r += stRow('IA por horas', MOS_H || MOS_W ? true : null, (MOS_H ? 'temperatura' : '') + (MOS_H && MOS_W ? ' y ' : '') + (MOS_W ? 'viento' : '') + (MOS_H || MOS_W ? ' activa' : 'aprendiendo'), MOS.hourly.temp ? '' : Math.round((MOS.hourly.pairs || 0) / 24) + ' de ' + Math.round((MOS.hourly.need || 720) / 24) + ' días'); }
