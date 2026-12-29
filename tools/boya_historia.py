@@ -13,7 +13,7 @@ MP = os.path.join("datos", "mar_prevision.json")
 LAT, LON = 41.0763, 1.3469
 
 
-def get(url, timeout=180):
+def get(url, timeout=90):
     req = urllib.request.Request(url, headers={"User-Agent": "estacion-meteorologica (uso personal)", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
@@ -43,28 +43,36 @@ def tabla(ds, vars_):
 
 
 if not B.get("_relleno"):
+    # por meses, de más reciente a más antiguo; si el servidor no responde se sigue en la próxima ejecución
+    hecho = B.get("_hasta")  # el mes más antiguo ya cargado
     try:
         n = 0
-        for f in tabla("BUOY_TARR_CTD", ["time", "TEMP_CTD"]):
-            v = f.get("TEMP_CTD")
-            if v is None or not -2 < v < 35:
-                continue
-            k = f["time"][:13] + ":00Z"
-            if "sst" not in B.get(k, {}):
-                B.setdefault(k, {})["sst"] = round(v, 2); n += 1
-        print("Boya: temperatura del agua de %d horas antiguas" % n)
-        n = 0
-        for f in tabla("BUOY_TARR_WAVE", ["time", "VHM0_WAVE", "VMDR_WAVE", "VTPK_WAVE"]):
-            h = f.get("VHM0_WAVE")
-            if h is None or not 0 <= h < 15:
-                continue
-            k = f["time"][:13] + ":00Z"
-            if "wh" not in B.get(k, {}):
-                B.setdefault(k, {}).update({"wh": round(h, 2), "wdir": f.get("VMDR_WAVE"), "wper": f.get("VTPK_WAVE")}); n += 1
-        print("Boya: olas de %d horas antiguas" % n)
-        B["_relleno"] = True
+        fin = datetime.fromisoformat(hecho + "T00:00:00+00:00") if hecho else ahora
+        for _ in range(3):  # como mucho 3 meses por ejecución
+            if fin <= desde:
+                B["_relleno"] = True
+                break
+            ini = max(desde, fin - timedelta(days=31))
+            for ds, vars_ in (("BUOY_TARR_CTD", ["time", "TEMP_CTD"]), ("BUOY_TARR_WAVE", ["time", "VHM0_WAVE", "VMDR_WAVE", "VTPK_WAVE"])):
+                q = ",".join(vars_) + "&time>=" + ini.strftime("%Y-%m-%dT%H:%M:%SZ") + "&time<" + fin.strftime("%Y-%m-%dT%H:%M:%SZ")
+                d = get(BASE + "/tabledap/" + ds + ".json?" + urllib.parse.quote(q, safe=",&=>:<"), 90)
+                cols = d["table"]["columnNames"]
+                for fila in d["table"]["rows"]:
+                    f = dict(zip(cols, fila))
+                    k = f["time"][:13] + ":00Z"
+                    if ds.endswith("CTD"):
+                        v = f.get("TEMP_CTD")
+                        if v is not None and -2 < v < 35 and "sst" not in B.get(k, {}):
+                            B.setdefault(k, {})["sst"] = round(v, 2); n += 1
+                    else:
+                        h = f.get("VHM0_WAVE")
+                        if h is not None and 0 <= h < 15 and "wh" not in B.get(k, {}):
+                            B.setdefault(k, {}).update({"wh": round(h, 2), "wdir": f.get("VMDR_WAVE"), "wper": f.get("VTPK_WAVE")}); n += 1
+            fin = ini
+            B["_hasta"] = fin.date().isoformat()
+        print("Boya: %d datos antiguos añadidos · cargado hasta %s" % (n, B.get("_hasta")))
     except Exception as e:
-        print("Historia de la boya falló:", e)
+        print("Historia de la boya: se sigue en la próxima ejecución (%s)" % e)
     with open(HB, "w", encoding="utf-8") as fo:
         json.dump(dict(sorted(B.items())), fo, separators=(",", ":"))
 
