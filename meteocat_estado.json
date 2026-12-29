@@ -1,6 +1,6 @@
 {
  "mes": "2026-12",
- "xema": 501,
+ "xema": 502,
  "pred": 91,
  "ultima_pred": "2026-12-28T18:15:43+00:00",
  "estacion": {
@@ -20,7 +20,7 @@
   "35": "rain",
   "50": "gust"
  },
- "ultima_xema": "2026-12-29T00:15:47+00:00",
+ "ultima_xema": "2026-12-29T00:45:46+00:00",
  "cerca": [
   {
    "codi": "XE",
@@ -136,5 +136,6 @@
   46,
   46
  ],
- "ultima_lectura": "2026-12-28T23:30:00+00:00"
+ "ultima_lectura": "2026-12-28T23:30:00+00:00",
+ "consultas_sin_novedad": 1
 }
