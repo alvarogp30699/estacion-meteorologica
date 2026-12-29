@@ -2131,7 +2131,7 @@
   function loadEstaciones() {
     if (cfg.demo) { ESTS = demoEsts(); drawStations(); return; }
     if (!isHome) { ESTS = null; drawStations(); return; }
-    getJSON('estaciones.json?t=' + Math.floor(Date.now() / 300000), function (j) { ESTS = j; drawStations(); }, function () { /* se mantiene */ });
+    getJSON('estaciones.json?t=' + Math.floor(Date.now() / 300000), function (j) { ESTS = j; drawStations(); if (W && STN) { try { applyObsStation(); } catch (e) { /* nada */ } } }, function () { /* se mantiene */ });
     getJSON('radar_ia.json?t=' + Math.floor(Date.now() / 3600000), function (j) { RADAR_IA = j; }, function () { RADAR_IA = null; });
   }
   function demoEsts() {
@@ -2374,9 +2374,16 @@
     if (Math.abs(dv) < 0.1) { return null; }
     return { v: Math.round((o.temp + dv) * 10) / 10, t: new Date(tM), base: o.temp };
   }
-  function setTempSource(o, nc) {
+  function setTempSource(o, nc, sb) {
     var el = $('tsrc');
     if (!el) { return; }
+    if (o && sb) {
+      var tsb = obsEnd(o), msb = Math.round((Date.now() - tsb.getTime()) / 60000);
+      el.className = 'tsrc' + (!nc && msb > 60 ? ' old' : '');
+      el.textContent = (nc ? 'Salou ≈ ' + hhmm(nc.t) + ' IA' : 'Salou ' + hhmm(tsb) + (msb > 60 ? ' (hace ' + msb + ' min)' : '')) + ' · Tarragona ' + T1(sb.xe) + '° · Cambrils ' + T1(sb.u6) + '°';
+      el.title = 'Media de Tarragona y Cambrils (Salou está entre las dos, en la costa)';
+      return;
+    }
     if (o && nc) {
       el.className = 'tsrc';
       el.textContent = 'Estimado ' + hhmm(nc.t) + ' (IA con Reus) · medido en ' + String(o.station || 'la estación').replace(' aeropuerto', '') + ' ' + hhmm(obsEnd(o)) + ': ' + fmtNum(nc.base, 1) + '°';
@@ -2430,10 +2437,49 @@
     }
     return { mx: mx, mn: mn, fmx: fmx, fmn: fmn, today: today };
   }
+  /* «Salou estimada»: media de Tarragona y Cambrils a la misma hora (Salou está en medio, en la costa, y la IA
+     aprende de esa misma media). Si Cambrils va con una lectura de retraso (≤ 45 min), se suma a lo último de
+     Tarragona la mitad de la diferencia entre las dos en la última hora común. Si falta algo, null (se usa la estación sola). */
+  function stHist(id) {
+    if (!ESTS || !ESTS.stations) { return null; }
+    for (var i = 0; i < ESTS.stations.length; i++) { if (ESTS.stations[i].id === id) { return ESTS.stations[i].hist || null; } }
+    return null;
+  }
+  function salouBlend(o) {
+    if (!isHome || !o || o.temp == null || !/tarragona/i.test(String(o.station || ''))) { return null; }
+    var hu = stHist('U6'), hx = stHist('XE');
+    if (!hu || !hu.length) { return null; }
+    var tO = new Date(o.time).getTime(), u = null, tu = null, i, xeTu = null;
+    for (i = hu.length - 1; i >= 0; i--) {
+      var t = new Date(hu[i][0]).getTime();
+      if (t <= tO + 60000) { u = hu[i][1]; tu = t; break; }
+    }
+    if (u == null || tO - tu > 45 * 60000) { return null; }
+    var v;
+    if (Math.abs(tO - tu) < 60000) { v = (o.temp + u) / 2; xeTu = o.temp; }
+    else {
+      for (i = 0; hx && i < hx.length; i++) { if (Math.abs(new Date(hx[i][0]).getTime() - tu) < 60000) { xeTu = hx[i][1]; } }
+      if (xeTu == null) { return null; }
+      v = o.temp + (u - xeTu) / 2;
+    }
+    /* máxima y mínima de hoy con la media de las dos (cada media hora) */
+    var n = now(), mx = v, mn = v;
+    if (hx) {
+      var mapX = {};
+      for (i = 0; i < hx.length; i++) { mapX[hx[i][0]] = hx[i][1]; }
+      for (i = 0; i < hu.length; i++) {
+        var d = new Date(new Date(hu[i][0]).getTime() + 30 * 60000 - 60000);
+        if (!sameDay(d, n) || mapX[hu[i][0]] == null) { continue; }
+        var m = (mapX[hu[i][0]] + hu[i][1]) / 2;
+        mx = Math.max(mx, m); mn = Math.min(mn, m);
+      }
+    }
+    return { v: Math.round(v * 10) / 10, xe: o.temp, u6: u, tu: tu, mx: mx, mn: mn };
+  }
   /* todas las temperaturas con un decimal (más exacto) */
   function T1(v) { if (v == null || isNaN(v)) { return '--'; } var r = Math.round(v * 10) / 10; return fmtNum(r === 0 ? 0 : r, 1); }
-  function todayMaxMin(o) {
-    var v = todayVals(o, W), mx = v.mx, mn = v.mn, fmx = v.fmx, fmn = v.fmn;
+  function todayMaxMin(o, sb) {
+    var v = todayVals(o, W), mx = sb ? sb.mx : v.mx, mn = sb ? sb.mn : v.mn, fmx = v.fmx, fmn = v.fmn;
     var sMx = fmx > mx + 0.5 ? 'Máx ' + T1(fmx) + '° prev.' : 'Máx ' + fmtNum(mx, 1) + '°';
     var sMn = fmn < mn - 0.5 ? 'Mín ' + T1(fmn) + '° prev.' : 'Mín ' + fmtNum(mn, 1) + '°';
     return sMx + ' · ' + sMn;
@@ -2455,12 +2501,16 @@
     if (!obsFresh()) { return false; }
     var o = STN;
     if (o.temp != null) {
-      var nc = nowcastTemp(o);
-      $('temp').innerHTML = tempHtml(nc ? nc.v : o.temp);
-      setTempSource(o, nc);
+      var sb = null;
+      try { sb = salouBlend(o); } catch (eS) { sb = null; }
+      var ob = o;
+      if (sb) { ob = {}; for (var kk in o) { if (o.hasOwnProperty(kk)) { ob[kk] = o[kk]; } } ob.temp = sb.v; }
+      var nc = nowcastTemp(ob);
+      $('temp').innerHTML = tempHtml(nc ? nc.v : ob.temp);
+      setTempSource(o, nc, sb);
       var wc = W && W.current, dl = W && W.daily;
       if (wc && dl) {
-        var fl = feelsLike(nc ? nc.v : o.temp, o.hum, o.wind), mm = todayMaxMin(o);
+        var fl = feelsLike(nc ? nc.v : ob.temp, o.hum, o.wind), mm = todayMaxMin(o, sb);
         $('range').textContent = 'Sensación ' + T1(fl != null ? fl : wc.apparent_temperature + (o.temp - wc.temperature_2m)) + '° · ' + mm;
       }
     }
