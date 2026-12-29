@@ -3,16 +3,6 @@
  "id": "0016A",
  "hours": [
   {
-   "t": "2026-12-29T07:00:00+00:00",
-   "temp": 5.7,
-   "tmax": 5.9,
-   "tmin": 4.7,
-   "rain": null,
-   "hum": 92.0,
-   "wind": 9.7,
-   "gust": 13.0
-  },
-  {
    "t": "2026-12-29T08:00:00+00:00",
    "temp": 6.3,
    "tmax": 6.6,
@@ -131,16 +121,26 @@
    "hum": null,
    "wind": null,
    "gust": null
+  },
+  {
+   "t": "2026-12-29T20:00:00+00:00",
+   "temp": 7.3,
+   "tmax": 8.2,
+   "tmin": 7.1,
+   "rain": null,
+   "hum": 91.0,
+   "wind": 10.8,
+   "gust": 14.8
   }
  ],
- "time": "2026-12-29T19:00:00+00:00",
- "temp": null,
- "hum": null,
- "wind": null,
- "gust": null,
- "dir": 350.0,
- "pressure": null,
+ "time": "2026-12-29T20:00:00+00:00",
+ "temp": 7.3,
+ "hum": 91.0,
+ "wind": 10.8,
+ "gust": 14.8,
+ "dir": 360.0,
+ "pressure": 1025.3,
  "rain_1h": null,
  "rain_today": 0.0,
- "updated": "2026-12-29T19:30:50+00:00"
+ "updated": "2026-12-29T20:30:49+00:00"
 }
