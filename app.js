@@ -602,7 +602,7 @@
     for (var q = 0; q < parts.length; q++) {
       var wet = parts[q].p >= 50 || parts[q].mm >= 0.5;
       if (wet) { umb = true; }
-      html += '<span class="' + (wet ? 'wet' : '') + '">' + parts[q].name + ' <b>' + parts[q].p + ' %</b></span>';
+      html += '<span class="' + (wet ? 'wet' : '') + '">' + parts[q].name + ' <b>' + pTxt(parts[q].p) + '</b></span>';
     }
     return html + (umb ? '<span class="umb" title="Lleva paraguas">☂</span>' : '') + '</div>';
   }
@@ -1558,7 +1558,7 @@
       var cls = 'hour' + (prevH >= 0 && hr < prevH ? ' newday' : '') + (c.n === 3 && (hr < 7 || hr >= 22) ? ' night' : '');
       html += '<div class="' + cls + '"><div class="t">' + pad(hr) + 'h</div>' + svgIcon(hw.kind) +
         '<div class="d">' + T1(h.temperature_2m[c.i]) + '°</div><div class="bw">' + bar + '</div>' +
-        '<div class="p">' + Math.round(c.p) + ' %</div>' + windCell(c, h, mid) + '</div>';
+        '<div class="p">' + pTxt(c.p) + '</div>' + windCell(c, h, mid) + '</div>';
       prevH = hr;
     }
     $('hours-cols').innerHTML = html;
@@ -1632,7 +1632,7 @@
       var dp = dl.precipitation_probability_max[j];
       var cf = confFor(String(dl.time[j]));
       html += '<div class="day" data-j="' + j + '">' + svgIcon(dw.kind) + '<div class="tx"><div class="n">' + (j === 0 ? 'Hoy' : DOW[date.getDay()]) + (cf && cf.lvl !== 'alta' ? '<i class="cfd ' + cf.lvl + '" title="Fiabilidad ' + cf.lvl + '"></i>' : '') +
-        '<span>' + (dp == null ? '--' : Math.round(dp)) + ' %</span></div>' +
+        (dp == null || dp >= 5 ? '<span>' + (dp == null ? '--' : Math.round(dp)) + ' %</span>' : '') + '</div>' +
         '<div class="d">' + T1(dl.temperature_2m_max[j]) + '° <span class="mn">' + T1(dl.temperature_2m_min[j]) + '°</span></div></div></div>';
     }
     $('days').innerHTML = html;
@@ -1676,7 +1676,7 @@
       var bar = m2 >= 0.05 ? '<div class="mm">' + mmTxt(m2) + '</div><div class="b' + (h.weather_code[i] >= 95 ? ' storm' : '') + '" style="height: ' + Math.max(4, Math.round(m2 / (mx || 1) * 30)) + 'px"></div>' : '<div class="b0"></div>';
       var ws = h.wind_speed_10m ? Math.round(h.wind_speed_10m[i]) : null;
       cols += '<div class="hour' + (past ? ' past' : '') + '"><div class="t">' + String(h.time[i]).slice(11, 13) + 'h</div>' + svgIcon(wmo(h.weather_code[i], h.is_day[i]).kind) +
-        '<div class="d">' + T1(h.temperature_2m[i]) + '°</div><div class="bw">' + bar + '</div><div class="p">' + Math.round(pr) + ' %</div>' +
+        '<div class="d">' + T1(h.temperature_2m[i]) + '°</div><div class="bw">' + bar + '</div><div class="p">' + pTxt(pr) + '</div>' +
         (ws != null ? '<div class="w">' + ws + ' km/h</div>' : '') + '</div>';
     }
 
@@ -2493,6 +2493,8 @@
     }
     return { v: Math.round(v * 10) / 10, xe: o.temp, u6: u, tu: tu, mx: mx, mn: mn };
   }
+  /* probabilidad de lluvia: por debajo del 5 % no se pone número (en la práctica es que no llueve) */
+  function pTxt(p) { return p == null ? '--' : (p < 5 ? '–' : Math.round(p) + ' %'); }
   /* todas las temperaturas con un decimal (más exacto) */
   function T1(v) { if (v == null || isNaN(v)) { return '--'; } var r = Math.round(v * 10) / 10; return fmtNum(r === 0 ? 0 : r, 1); }
   function todayMaxMin(o, sb) {
