@@ -231,7 +231,7 @@ def visibilidad():
             "temp": u["temp"], "hours": [{"t": x["t"], "km": x["km"], "temp": x["temp"]} for x in lista], "station": "Aeropuerto de Reus"}
 
 
-if toca(prev, "visib", 25):
+if toca(prev, "visib", 8):
     try:
         out["visib"] = visibilidad()
     except Exception as e:
