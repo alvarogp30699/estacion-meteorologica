@@ -11,10 +11,10 @@
     "min": 5.4
    },
    "real": {
-    "max": 22.5,
-    "min": 5.2,
+    "max": 19.9,
+    "min": 9.9,
     "rain": 0.0,
-    "gust": 22.0
+    "gust": 24.3
    }
   },
   "2026-12-26": {
@@ -37,10 +37,10 @@
     "rain": 0.0
    },
    "real": {
-    "max": 22.2,
-    "min": 4.0,
+    "max": 20.9,
+    "min": 5.9,
     "rain": 0.0,
-    "gust": 24.1
+    "gust": 26.6
    }
   },
   "2026-12-27": {
@@ -68,10 +68,10 @@
     "gust": 20.5
    },
    "real": {
-    "max": 17.9,
-    "min": 3.8,
+    "max": 16.6,
+    "min": 5.5,
     "rain": 0.0,
-    "gust": 50.0
+    "gust": 34.5
    }
   },
   "2026-12-28": {
@@ -104,10 +104,10 @@
     "gust": 18.0
    },
    "real": {
-    "max": 19.3,
-    "min": 4.4,
+    "max": 19.0,
+    "min": 8.4,
     "rain": 0.0,
-    "gust": 51.8
+    "gust": 30.2
    }
   },
   "2026-12-29": {
@@ -307,59 +307,59 @@
    }
   }
  },
- "station": "Reus aeropuerto",
- "updated": "2026-12-29T12:01:55+00:00",
+ "station": "Salou (media de Tarragona y Cambrils)",
+ "updated": "2026-12-29T12:46:00+00:00",
  "stats": {
   "p0": {
    "n": 4,
-   "mae_max": 2.4,
-   "mae_min": 0.8,
-   "bias_max": -2.4,
-   "bias_min": 0.4,
-   "ok_max": 1,
-   "ok_min": 3,
+   "mae_max": 1.2,
+   "mae_min": 2.9,
+   "bias_max": -1.0,
+   "bias_min": -2.7,
+   "ok_max": 2,
+   "ok_min": 1,
    "brier": 0.0,
    "n_rain": 2,
-   "mae_gust": 31.6,
+   "mae_gust": 13.1,
    "n_gust": 2
   },
   "m0": {
    "n": 4,
-   "mae_max": 1.0,
-   "mae_min": 1.0,
-   "bias_max": -1.0,
-   "bias_min": 1.0,
-   "ok_max": 3,
-   "ok_min": 2,
+   "mae_max": 0.8,
+   "mae_min": 2.1,
+   "bias_max": 0.4,
+   "bias_min": -2.1,
+   "ok_max": 4,
+   "ok_min": 1,
    "brier": 0.0,
    "n_rain": 2,
-   "mae_gust": 10.9,
+   "mae_gust": 7.7,
    "n_gust": 2
   },
   "p1": {
    "n": 3,
-   "mae_max": 2.7,
-   "mae_min": 1.1,
-   "bias_max": -2.7,
-   "bias_min": 0.7,
+   "mae_max": 1.7,
+   "mae_min": 2.2,
+   "bias_max": -1.7,
+   "bias_min": -1.8,
    "ok_max": 1,
-   "ok_min": 2,
+   "ok_min": 1,
    "brier": 0.0,
    "n_rain": 1,
-   "mae_gust": 38.1,
+   "mae_gust": 16.5,
    "n_gust": 1
   },
   "m1": {
    "n": 3,
-   "mae_max": 0.9,
-   "mae_min": 1.4,
-   "bias_max": -0.9,
-   "bias_min": 1.4,
-   "ok_max": 2,
-   "ok_min": 1,
+   "mae_max": 0.8,
+   "mae_min": 1.1,
+   "bias_max": 0.0,
+   "bias_min": -1.1,
+   "ok_max": 3,
+   "ok_min": 2,
    "brier": 0.0,
    "n_rain": 1,
-   "mae_gust": 18.8,
+   "mae_gust": 2.8,
    "n_gust": 1
   }
  },
