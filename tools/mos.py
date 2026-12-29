@@ -302,7 +302,7 @@ def main():
     except Exception:
         prev = {}
     # también se reentrena al momento si la versión guardada no tiene aún lluvia y rachas
-    forzar = os.environ.get("MOS_FORZAR") == "1" or "rain" not in prev or "gust" not in prev or "method" not in ((prev.get("metrics") or {}).get("max") or {})
+    forzar = os.environ.get("MOS_FORZAR") == "1" or (os.path.exists(os.path.join("datos", "dias_xema.json")) and not prev.get("xa")) or "rain" not in prev or "gust" not in prev or "method" not in ((prev.get("metrics") or {}).get("max") or {})
     if not forzar and prev.get("trainedOn") == loc.date().isoformat():
         print("MOS ya entrenado hoy")
         return
@@ -320,14 +320,26 @@ def main():
     # máximas y mínimas de Meteocat (Tarragona, más cerca de casa): cuando haya bastantes, cada noche se
     # prueba aprender con Reus o con Tarragona y se queda la que mejor acierte lo medido en Tarragona
     td = {}
+    DXA_N = 0
     try:
         X = json.load(open("xema.json", encoding="utf-8"))
         td = {d: v for d, v in (X.get("tdays") or {}).items() if d < loc.date().isoformat() and v.get("tmax") is not None}
+        # historia de los datos abiertos de Meteocat (desde 2025, sin gastar consultas)
+        try:
+            DXA = json.load(open(os.path.join("datos", "dias_xema.json"), encoding="utf-8"))
+        except Exception:
+            DXA = {}
+        DXA_N = len(DXA.get("XE") or {})
+        for d, v in (DXA.get("XE") or {}).items():
+            if d < loc.date().isoformat() and v.get("tmax") is not None:
+                td.setdefault(d, v)
         print("IA: Meteocat tiene", len(td), "días de máx/mín")
         # Salou queda entre Tarragona y Cambrils: si hay días de las dos, se usa la media como «Salou»
         try:
             O = json.load(open(os.path.join("datos", "meteocat_otras.json"), encoding="utf-8"))
-            cam = (O.get("U6") or {}).get("tdays") or {}
+            cam = dict((DXA.get("U6") or {}))
+            cam.update((O.get("U6") or {}).get("tdays") or {})
+            cam = {d: v for d, v in cam.items() if d < loc.date().isoformat() and v.get("tmax") is not None}
             comunes = [d for d in td if d in cam]
             if len(comunes) >= 60:
                 td = {d: {"tmax": round((td[d]["tmax"] + cam[d]["tmax"]) / 2, 1), "tmin": round((td[d]["tmin"] + cam[d]["tmin"]) / 2, 1)} for d in comunes}
@@ -357,7 +369,10 @@ def main():
         C = {}
     prevision = C.get("dias") or {}
     prev_h = C.get("horas") or {}
-    if prevision:
+    rehacer = os.path.exists(os.path.join("datos", "dias_xema.json")) and not prev.get("xa")
+    if rehacer:
+        print("Historia nueva de Meteocat: se vuelve a descargar el archivo horario de previsiones")
+    if prevision and not rehacer:
         ini = max(ini, date.fromisoformat(max(prevision)) - timedelta(days=3))
     a = ini
     while a <= fin:
@@ -395,7 +410,7 @@ def main():
         print("Pocos días para entrenar; no se genera corrección")
         return
 
-    res = {"station": estacion, "trainedOn": loc.date().isoformat(), "n": len(dias),
+    res = {"station": estacion, "trainedOn": loc.date().isoformat(), "n": len(dias), "xa": bool(DXA_N),
            "models": [NOMBRE[m] for m in MODELOS], "metrics": {}, "days": []}
     modelos_finales = {}
 
