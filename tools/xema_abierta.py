@@ -170,7 +170,7 @@ lista = [c for c in cerca if c.get("km", 99) <= 30][:10]
 if lista:
     codis = ",".join("'%s'" % c["codi"] for c in lista)
     medianoche = datetime.combine(ahora.astimezone(TZ).date(), datetime.min.time(), TZ).astimezone(timezone.utc)
-    desde = min(medianoche, ahora - timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M:%S")
+    desde = min(medianoche, ahora - timedelta(hours=27)).strftime("%Y-%m-%dT%H:%M:%S")
     try:
         d = leer({"$select": "codi_estacio, codi_variable, data_lectura, valor_lectura",
                   "$where": "codi_estacio in(%s) AND data_lectura >= '%s' AND codi_variable in(%s)" % (codis, desde, ",".join("'%s'" % c for c in VAR)),
@@ -211,6 +211,9 @@ if lista:
             tt = [x for x in s["temps"] if x[0] >= (datetime.fromisoformat(o["t"].replace("Z", "+00:00")) - timedelta(minutes=60)).strftime("%Y-%m-%dT%H:%MZ")]
             if len(tt) >= 2:
                 o["trend"] = round(tt[-1][1] - tt[0][1], 1)
+            # temperatura de las últimas 26 h (para comparar en el gráfico de 24 h)
+            lim26 = (ahora - timedelta(hours=26)).strftime("%Y-%m-%dT%H:%MZ")
+            o["hist"] = [x for x in s["temps"] if x[0] >= lim26]
             if "rad" in s["last"]:
                 o["rad_today"] = round(s["rad_today"], 1)
                 o["rads"] = s.get("rads", [])[-24:]

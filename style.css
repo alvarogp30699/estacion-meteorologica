@@ -417,6 +417,7 @@ svg.hist { display: block; width: 100%; height: 230px; margin-top: 12px; font-fa
 .dp-foot .k1, .dp-foot .k2 { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
 .dp-foot .k1 { background: #FFB86B; }
 .dp-foot .k2 { background: #5BA8FF; height: 10px; vertical-align: -1px; }
+.dp-foot .k3 { display: inline-block; width: 16px; height: 0; border-top: 2px dashed #7FD1FF; margin-right: 6px; vertical-align: 3px; }
 
 /* Reloj nocturno */
 #nightclock { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 5500; background: #000; color: #5F6A7E; }
