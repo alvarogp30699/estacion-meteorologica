@@ -408,8 +408,8 @@
     setTempSource(null);
     $('bigicon').innerHTML = svgIcon(w.kind);
     $('cond').textContent = w.label;
-    $('range').textContent = 'Sensación ' + Math.round(cur.apparent_temperature) + '° · Máx ' +
-      Math.round(dl.temperature_2m_max[0]) + '° · Mín ' + Math.round(dl.temperature_2m_min[0]) + '°';
+    $('range').textContent = 'Sensación ' + T1(cur.apparent_temperature) + '° · Máx ' +
+      T1(dl.temperature_2m_max[0]) + '° · Mín ' + T1(dl.temperature_2m_min[0]) + '°';
 
     renderNextHour(d);
     checkSound();
@@ -423,7 +423,7 @@
 
     /* Humedad y rocío */
     $('hum').innerHTML = Math.round(cur.relative_humidity_2m) + ' <span class="u">%</span>';
-    setSub('hum-s', cur.dew_point_2m == null ? '&nbsp;' : 'Punto de rocío ' + Math.round(cur.dew_point_2m) + '°', '');
+    setSub('hum-s', cur.dew_point_2m == null ? '&nbsp;' : 'Punto de rocío ' + T1(cur.dew_point_2m) + '°', '');
 
     /* Lluvia de hoy: lo ya caído (horas pasadas, según el modelo) y lo que falta */
     var today = String(dl.time[0]), nowHour = String(cur.time).slice(0, 13) + ':00';
@@ -568,7 +568,7 @@
       var gust = dl.wind_gusts_10m_max ? dl.wind_gusts_10m_max[j] : null;
       var uv = dl.uv_index_max ? dl.uv_index_max[j] : null;
       $('tomorrow').innerHTML = svgIcon(wmo(dl.weather_code[j], 1).kind) + '<div class="tx"><div class="l">' + (j === 0 ? 'Hoy' : 'Mañana') + ' · ' + DOW_LONG[day.getDay()] + '</div>' +
-        '<div class="r"><span class="mx">' + Math.round(dl.temperature_2m_max[j]) + '°</span><span class="mn">' + Math.round(dl.temperature_2m_min[j]) + '°</span><span class="rn">' + rain + '</span></div>' +
+        '<div class="r"><span class="mx">' + T1(dl.temperature_2m_max[j]) + '°</span><span class="mn">' + T1(dl.temperature_2m_min[j]) + '°</span><span class="rn">' + rain + '</span></div>' +
         '<div class="s">' + (gust != null ? 'Rachas de hasta ' + Math.round(gust) + ' km/h' : '') + (uv != null ? (gust != null ? ' · ' : '') + 'UV ' + Math.round(uv) : '') + '</div>' + partsHtml(h, key) + '</div>';
     }
     /* fase lunar: entre el ocaso y el amanecer */
@@ -821,7 +821,7 @@
     /* --- 4. Cambios bruscos de mañana --- */
     if (W.daily.temperature_2m_max[1] != null) {
       var dd = W.daily.temperature_2m_max[1] - W.daily.temperature_2m_max[0];
-      if (Math.abs(dd) >= 6) { F.push({ p: 60, t: 'Cambio brusco: mañana la máxima ' + (dd < 0 ? 'bajará' : 'subirá') + ' unos ' + Math.round(Math.abs(dd)) + '° (' + Math.round(W.daily.temperature_2m_max[1]) + '°)' }); }
+      if (Math.abs(dd) >= 6) { F.push({ p: 60, t: 'Cambio brusco: mañana la máxima ' + (dd < 0 ? 'bajará' : 'subirá') + ' unos ' + T1(Math.abs(dd)) + '° (' + T1(W.daily.temperature_2m_max[1]) + '°)' }); }
     }
     /* --- 6. Rareza del día (percentiles 1991–2020 para esta época) --- */
     if (NORM && NORM.pmx) {
@@ -1003,7 +1003,7 @@
   function confHtml(c) {
     if (!c) { return ''; }
     var rows = '';
-    for (var i = 0; i < c.models.length; i++) { rows += '<tr><td>' + esc(c.models[i].name) + '</td><td>' + Math.round(c.models[i].t) + '°</td><td>' + (c.models[i].p >= 0.1 ? mmTxt(c.models[i].p) + ' mm' : 'nada') + '</td></tr>'; }
+    for (var i = 0; i < c.models.length; i++) { rows += '<tr><td>' + esc(c.models[i].name) + '</td><td>' + T1(c.models[i].t) + '°</td><td>' + (c.models[i].p >= 0.1 ? mmTxt(c.models[i].p) + ' mm' : 'nada') + '</td></tr>'; }
     return '<div class="al-k">Fiabilidad: <span class="cf ' + c.lvl + '">' + c.lvl + '</span> · ' + esc(c.why) + '</div>' +
       '<table class="sun-t mdl"><tr><th>Modelo</th><th>Máx.</th><th>Lluvia</th></tr>' + rows + '</table>';
   }
@@ -1164,12 +1164,12 @@
       var end = lastIdxOfDay(String(dl.time[0]));
       sp = describeSpan(dryNow ? Math.min(idx + 1, end) : idx, end, false);
       var head = hr < 13 ? 'Hoy' : 'Esta tarde';
-      out.push(head + ': ' + spanText(sp, dryNow ? Math.min(idx + 1, end) : idx, end) + (hr < 15 ? ', máxima de ' + Math.round(dl.temperature_2m_max[0]) + '°' : ''));
+      out.push(head + ': ' + spanText(sp, dryNow ? Math.min(idx + 1, end) : idx, end) + (hr < 15 ? ', máxima de ' + T1(dl.temperature_2m_max[0]) + '°' : ''));
       nt = normalTxt(0, 'Máxima de hoy');
       if (hr >= 14) { out.push(tomorrowPhrase(1)); }
     } else {
       var j = hr < 12 ? 0 : 1, tonightEnd = Math.min(h.time.length - 1, idx + (hr < 12 ? Math.max(0, 7 - hr) : 31 - hr));
-      if (hr >= 12) { sp = describeSpan(idx, tonightEnd, true); out.push('Esta noche: ' + spanText(sp, idx, tonightEnd) + ', mínima de ' + Math.round(sp.tmin) + '°'); }
+      if (hr >= 12) { sp = describeSpan(idx, tonightEnd, true); out.push('Esta noche: ' + spanText(sp, idx, tonightEnd) + ', mínima de ' + T1(sp.tmin) + '°'); }
       out.push(tomorrowPhrase(j));
       nt = normalTxt(j, j === 0 ? 'Máxima de hoy' : 'Máxima de mañana');
     }
@@ -1199,7 +1199,7 @@
     var word = sameDay(parseLocal(key + 'T12:00'), now()) ? 'Hoy' : 'Mañana';
     var a = -1, b = -1;
     for (var i = 0; i < h.time.length; i++) { if (String(h.time[i]).slice(0, 10) === key) { var hh = parseInt(String(h.time[i]).slice(11, 13), 10); if (hh === 7) { a = i; } if (hh === 23) { b = i; } } }
-    var sp = a >= 0 && b >= 0 ? describeSpan(a, b, false) : null, temps = Math.round(dl.temperature_2m_max[j]) + '° / ' + Math.round(dl.temperature_2m_min[j]) + '°';
+    var sp = a >= 0 && b >= 0 ? describeSpan(a, b, false) : null, temps = T1(dl.temperature_2m_max[j]) + '° / ' + T1(dl.temperature_2m_min[j]) + '°';
     if (sp && sp.first >= 0) {
       var parts = dayParts(h, key), wetP = [];
       for (var q = 0; q < parts.length; q++) { if (parts[q].p >= 50 || parts[q].mm >= 0.5) { wetP.push(parts[q].name === 'Mañana' ? 'por la mañana' : parts[q].name === 'Tarde' ? 'por la tarde' : 'por la noche'); } }
@@ -1550,7 +1550,7 @@
       } else { bar = '<div class="b0"></div>'; }
       var cls = 'hour' + (prevH >= 0 && hr < prevH ? ' newday' : '') + (c.n === 3 && (hr < 7 || hr >= 22) ? ' night' : '');
       html += '<div class="' + cls + '"><div class="t">' + pad(hr) + 'h</div>' + svgIcon(hw.kind) +
-        '<div class="d">' + Math.round(h.temperature_2m[c.i]) + '°</div><div class="bw">' + bar + '</div>' +
+        '<div class="d">' + T1(h.temperature_2m[c.i]) + '°</div><div class="bw">' + bar + '</div>' +
         '<div class="p">' + Math.round(c.p) + ' %</div>' + windCell(c, h, mid) + '</div>';
       prevH = hr;
     }
@@ -1626,7 +1626,7 @@
       var cf = confFor(String(dl.time[j]));
       html += '<div class="day" data-j="' + j + '">' + svgIcon(dw.kind) + '<div class="tx"><div class="n">' + (j === 0 ? 'Hoy' : DOW[date.getDay()]) + (cf && cf.lvl !== 'alta' ? '<i class="cfd ' + cf.lvl + '" title="Fiabilidad ' + cf.lvl + '"></i>' : '') +
         '<span>' + (dp == null ? '--' : Math.round(dp)) + ' %</span></div>' +
-        '<div class="d">' + Math.round(dl.temperature_2m_max[j]) + '° <span class="mn">' + Math.round(dl.temperature_2m_min[j]) + '°</span></div></div></div>';
+        '<div class="d">' + T1(dl.temperature_2m_max[j]) + '° <span class="mn">' + T1(dl.temperature_2m_min[j]) + '°</span></div></div></div>';
     }
     $('days').innerHTML = html;
   }
@@ -1669,7 +1669,7 @@
       var bar = m2 >= 0.05 ? '<div class="mm">' + mmTxt(m2) + '</div><div class="b' + (h.weather_code[i] >= 95 ? ' storm' : '') + '" style="height: ' + Math.max(4, Math.round(m2 / (mx || 1) * 30)) + 'px"></div>' : '<div class="b0"></div>';
       var ws = h.wind_speed_10m ? Math.round(h.wind_speed_10m[i]) : null;
       cols += '<div class="hour' + (past ? ' past' : '') + '"><div class="t">' + String(h.time[i]).slice(11, 13) + 'h</div>' + svgIcon(wmo(h.weather_code[i], h.is_day[i]).kind) +
-        '<div class="d">' + Math.round(h.temperature_2m[i]) + '°</div><div class="bw">' + bar + '</div><div class="p">' + Math.round(pr) + ' %</div>' +
+        '<div class="d">' + T1(h.temperature_2m[i]) + '°</div><div class="bw">' + bar + '</div><div class="p">' + Math.round(pr) + ' %</div>' +
         (ws != null ? '<div class="w">' + ws + ' km/h</div>' : '') + '</div>';
     }
 
@@ -1687,7 +1687,7 @@
     var title = j === 0 ? 'Hoy' : (j === 1 ? 'Mañana' : DOW_LONG[date.getDay()].charAt(0).toUpperCase() + DOW_LONG[date.getDay()].slice(1));
     $('daypanel').innerHTML = '<div class="dp-box">' +
       '<div class="dp-head">' + svgIcon(dw.kind) + '<div class="dp-t"><div class="dp-n">' + (j < 2 ? title + ' · ' + DOW_LONG[date.getDay()] : title) + ' ' + date.getDate() + ' de ' + MONTHS[date.getMonth()] + '</div>' +
-      '<div class="dp-c">' + dw.label + ' · <b>' + Math.round(d.temperature_2m_max[j]) + '°</b> <span>' + Math.round(d.temperature_2m_min[j]) + '°</span></div></div>' +
+      '<div class="dp-c">' + dw.label + ' · <b>' + T1(d.temperature_2m_max[j]) + '°</b> <span>' + T1(d.temperature_2m_min[j]) + '°</span></div></div>' +
       '<button type="button" class="dp-x" aria-label="Cerrar">×</button></div>' +
       '<div class="dp-facts">' + fh + '</div>' +
       '<div class="dp-parts">' + resumen.join('') + '</div>' +
@@ -1747,7 +1747,7 @@
     var b = BOYA, bt = b && b.temp != null && boyaFresh(b.time), bw = b && b.wave_h != null && boyaFresh(b.wave_time);
     /* lo medido en la boya de Tarragona manda; lo del modelo se marca */
     $('sea').innerHTML = bt ? fmtNum(b.temp, 1) + '° <span class="u">agua · boya</span>' :
-      (c.sea_surface_temperature == null ? '--' : Math.round(c.sea_surface_temperature)) + '° <span class="u">agua' + (b ? ' · modelo' : '') + '</span>';
+      (c.sea_surface_temperature == null ? '--' : T1(c.sea_surface_temperature)) + '° <span class="u">agua' + (b ? ' · modelo' : '') + '</span>';
     var wh = bw ? b.wave_h : c.wave_height, wd = bw ? b.wave_dir : c.wave_direction;
     setSub('sea-s', wh == null ? '&nbsp;' : 'Olas ' + fmtNum(wh, 1) + ' m' + (wd == null ? '' : ' · ' + compass(wd)) + (bw ? (b.wave_t ? ' · ' + Math.round(b.wave_t) + ' s' : '') + ' · boya' : (b ? ' · modelo' : '')), wh >= 2 ? 'warn' : '');
   }
@@ -1939,14 +1939,14 @@
       var key = String(d.time[j]), ix = dayIdx(key), amx = -99, amn = 99;
       for (var k = 0; k < ix.length; k++) { var a = h.apparent_temperature && h.apparent_temperature[ix[k]] != null ? h.apparent_temperature[ix[k]] : h.temperature_2m[ix[k]]; amx = Math.max(amx, a); amn = Math.min(amn, a); }
       var mx = d.temperature_2m_max[j], mn = d.temperature_2m_min[j], dw = j === 0 ? 'hoy' : (j === 1 ? 'mañana' : DOW_LONG[parseLocal(key + 'T12:00').getDay()]);
-      if (mx >= 40 || amx >= 41) { out.push({ j: j, lvl: 3, t: 'Calor extremo ' + dw + ' (' + Math.round(mx) + '°)', c: 'calor' }); }
-      else if (mx >= 36 || amx >= 38) { out.push({ j: j, lvl: 2, t: 'Calor intenso ' + dw + ' (' + Math.round(mx) + '°)', c: 'calor' }); }
+      if (mx >= 40 || amx >= 41) { out.push({ j: j, lvl: 3, t: 'Calor extremo ' + dw + ' (' + T1(mx) + '°)', c: 'calor' }); }
+      else if (mx >= 36 || amx >= 38) { out.push({ j: j, lvl: 2, t: 'Calor intenso ' + dw + ' (' + T1(mx) + '°)', c: 'calor' }); }
       else if (mx >= 33 || amx >= 32) { out.push({ j: j, lvl: 1, t: 'Calor ' + dw + ': evita el sol de 12 a 17 h', c: 'calor' }); }
-      if (mn >= 25) { out.push({ j: j, lvl: 2, t: 'Noche tórrida ' + dw + ' (mín. ' + Math.round(mn) + '°)', c: 'calor' }); }
-      else if (mn >= 20) { out.push({ j: j, lvl: 1, t: 'Noche tropical ' + dw + ' (mín. ' + Math.round(mn) + '°)', c: 'calor' }); }
+      if (mn >= 25) { out.push({ j: j, lvl: 2, t: 'Noche tórrida ' + dw + ' (mín. ' + T1(mn) + '°)', c: 'calor' }); }
+      else if (mn >= 20) { out.push({ j: j, lvl: 1, t: 'Noche tropical ' + dw + ' (mín. ' + T1(mn) + '°)', c: 'calor' }); }
       if (mn <= 0) { out.push({ j: j, lvl: 2, t: 'Helada ' + dw + ' (mín. ' + fmtNum(mn, 0) + '°)', c: 'frio' }); }
-      else if (mn <= 2) { out.push({ j: j, lvl: 1, t: 'Riesgo de escarcha ' + dw + ' (mín. ' + Math.round(mn) + '°)', c: 'frio' }); }
-      else if (amn <= -2) { out.push({ j: j, lvl: 1, t: 'Frío intenso ' + dw + ' (sensación ' + Math.round(amn) + '°)', c: 'frio' }); }
+      else if (mn <= 2) { out.push({ j: j, lvl: 1, t: 'Riesgo de escarcha ' + dw + ' (mín. ' + T1(mn) + '°)', c: 'frio' }); }
+      else if (amn <= -2) { out.push({ j: j, lvl: 1, t: 'Frío intenso ' + dw + ' (sensación ' + T1(amn) + '°)', c: 'frio' }); }
     }
     return out;
   }
@@ -2283,10 +2283,12 @@
     }
     return { mx: mx, mn: mn, fmx: fmx, fmn: fmn, today: today };
   }
+  /* todas las temperaturas con un decimal (más exacto) */
+  function T1(v) { if (v == null || isNaN(v)) { return '--'; } var r = Math.round(v * 10) / 10; return fmtNum(r === 0 ? 0 : r, 1); }
   function todayMaxMin(o) {
     var v = todayVals(o, W), mx = v.mx, mn = v.mn, fmx = v.fmx, fmn = v.fmn;
-    var sMx = fmx > mx + 0.5 ? 'Máx ' + Math.round(fmx) + '° prev.' : 'Máx ' + fmtNum(mx, 1) + '°';
-    var sMn = fmn < mn - 0.5 ? 'Mín ' + Math.round(fmn) + '° prev.' : 'Mín ' + fmtNum(mn, 1) + '°';
+    var sMx = fmx > mx + 0.5 ? 'Máx ' + T1(fmx) + '° prev.' : 'Máx ' + fmtNum(mx, 1) + '°';
+    var sMn = fmn < mn - 0.5 ? 'Mín ' + T1(fmn) + '° prev.' : 'Mín ' + fmtNum(mn, 1) + '°';
     return sMx + ' · ' + sMn;
   }
   /* Lluvia medida ahora mismo (prevalece sobre el radar y el modelo) */
@@ -2312,7 +2314,7 @@
       var wc = W && W.current, dl = W && W.daily;
       if (wc && dl) {
         var fl = feelsLike(nc ? nc.v : o.temp, o.hum, o.wind), mm = todayMaxMin(o);
-        $('range').textContent = 'Sensación ' + (fl != null ? Math.round(fl) : Math.round(wc.apparent_temperature + (o.temp - wc.temperature_2m))) + '° · ' + mm;
+        $('range').textContent = 'Sensación ' + T1(fl != null ? fl : wc.apparent_temperature + (o.temp - wc.temperature_2m)) + '° · ' + mm;
       }
     }
     if (o.wind != null) {
@@ -2527,7 +2529,7 @@
     if (!r || r.mx < -90) { return ''; }
     var dt = parseLocal(W.daily.time[0] + 'T12:00'), title = dt.getDate() + ' de ' + MONTHS[dt.getMonth()];
     return '<div class="al-k">Un ' + title + ' cualquiera · desde 1940</div>' + factsHtml([
-      ['Normal', Math.round(r.nmx) + '° / ' + Math.round(r.nmn) + '°', 'máx. / mín. media 1991–2020'],
+      ['Normal', T1(r.nmx) + '° / ' + T1(r.nmn) + '°', 'máx. / mín. media 1991–2020'],
       ['Récord de calor', fmtNum(r.mx, 1) + '°', 'en ' + r.mxY],
       ['Récord de frío', fmtNum(r.mn, 1) + '°', 'en ' + r.mnY]]) +
       '<div class="ch-sub">Datos del reanálisis ERA5 (calculados, no de una estación), por eso pueden diferir de los récords oficiales.</div>';
@@ -2669,7 +2671,7 @@
       var minVis = null;
       if (h.visibility) { for (i = wnd.nowIdx; i < wnd.list.length; i++) { var vv = h.visibility[wnd.list[i]]; if (vv != null && (minVis === null || vv < minVis)) { minVis = vv; } } }
       f = [['Ahora', Math.round(c.relative_humidity_2m) + ' %', feel],
-           ['Punto de rocío', Math.round(c.dew_point_2m) + '°', 'Temp. − rocío: ' + fmtNum(spread, 1) + '°'],
+           ['Punto de rocío', T1(c.dew_point_2m) + '°', 'Temp. − rocío: ' + fmtNum(spread, 1) + '°'],
            ['Visibilidad mín. 24 h', minVis != null ? (minVis >= 10000 ? '+10 km' : (minVis >= 1000 ? fmtNum(minVis / 1000, 1) + ' km' : Math.round(minVis) + ' m')) : '--', minVis != null && minVis < 1000 ? 'Niebla' : '']];
       var note = fog.length ? 'Posible niebla ' + dayWord(fog[0]) + ' hacia las ' + pad(fog[0].getHours()) + ' h.' : (spread <= 2 ? 'Temperatura muy cerca del punto de rocío: puede formarse niebla o rocío.' : 'Sin niebla prevista en las próximas 24 h.');
       showPanel(iconSvg(IC_DROP, '#7FB6FF'), 'Humedad · ' + esc(cfg.name), Math.round(c.relative_humidity_2m) + ' % · ' + feel.toLowerCase(),
@@ -2954,7 +2956,7 @@
     var w = wmo(W.current.weather_code, W.current.is_day);
     var nh = $('nexthour').textContent || '';
     $('fullinfo').innerHTML = '<span class="c">' + $('clock').textContent + '</span><i></i>' + svgIcon(w.kind) +
-      '<span class="t">' + Math.round(W.current.temperature_2m) + '°</span>' + (nh ? '<span class="n">' + esc(nh) + '</span>' : '');
+      '<span class="t">' + T1(W.current.temperature_2m) + '°</span>' + (nh ? '<span class="n">' + esc(nh) + '</span>' : '');
   }
 
   function setPlayIcon() {
