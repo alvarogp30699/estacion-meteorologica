@@ -681,7 +681,7 @@
       '<li>Prueba con los últimos ' + mx.test_days + ' días: error de la máxima ' + fmtNum(mx.mae_best, 1) + '° → <b>' + fmtNum(mx.mae_mos, 1) + '°</b>, de la mínima ' + fmtNum(mn.mae_best, 1) + '° → <b>' + fmtNum(mn.mae_mos, 1) + '°</b> (frente al mejor modelo solo)</li>' +
       (live && live.n >= 3 ? '<li>En uso real, últimos ' + live.n + ' días: ±' + fmtNum(live.mae_max, 1) + '° en la máxima y ±' + fmtNum(live.mae_min, 1) + '° en la mínima</li>' : '') +
       liveRainGustHtml() + leadHtml() +
-      (MOS.use ? '' : '<li>Ahora no mejora a los modelos, así que no se aplica</li>') + hourlyIaHtml() + rainGustIaHtml() + compareHtml() + '</ul>';
+      (MOS.use ? '' : '<li>Ahora no mejora a los modelos, así que no se aplica</li>') + hourlyIaHtml() + rainGustIaHtml() + radarIaHtml() + compareHtml() + '</ul>' + regimeHtml();
   }
   function verifHtml() {
     var st = VERIF && VERIF.stats && VERIF.stats.p0;
@@ -696,10 +696,11 @@
   }
 
   function loadHist() {
-    if (cfg.demo) { HIST = demoHist(); EXT = demoExt(); loadExtras(); renderRecord(); return; }
+    if (cfg.demo) { HIST = demoHist(); EXT = demoExt(); loadExtras(); loadEstaciones(); renderRecord(); return; }
     if (cfg.extUrl) { getJSON(cfg.extUrl + '?t=' + Math.floor(Date.now() / 3600000), function (d) { if (d && d.rec) { EXT = d; renderRecord(); } }, function () { /* sin récords */ }); }
     loadMos();
     loadExtras();
+    loadEstaciones();
     if (cfg.calidadUrl) { getJSON(cfg.calidadUrl + '?t=' + Math.floor(Date.now() / 900000), function (c) { CALIDAD = c; }, function () { /* nada */ }); }
     if (cfg.verifUrl) { getJSON(cfg.verifUrl + '?t=' + Math.floor(Date.now() / 3600000), function (d) { VERIF = d; }, function () { /* sin verificación */ }); }
     if (!cfg.histUrl) { return; }
@@ -2006,6 +2007,8 @@
     if (qn) { hi.push({ t: 'Terremoto de magnitud ' + fmtNum(qn.mag, 1) + ' a ' + qn.km + ' km al ' + bearingTxt(qn.lat, qn.lon) + ', ' + agoIso(qn.t), i: '🌍' }); }
     var nv = isHome && EXTRAS && EXTRAS.nivel;
     if (nv && freshIso(nv.t, 180) && Math.abs(nv.cm) >= 25) { hi.push({ t: 'Nivel del mar ' + (nv.cm > 0 ? 'alto' : 'bajo') + ': ' + (nv.cm > 0 ? '+' : '') + Math.round(nv.cm) + ' cm sobre lo normal', i: '🌊' }); }
+    var rnote = regimeNote();
+    if (rnote) { out.unshift(rnote); }
     var hc = heatCold();
     for (var q = 0; q < hc.length; q++) { (hc[q].lvl >= 2 || hc[q].j === 0 ? hi : out).push({ t: hc[q].t, i: hc[q].c === 'calor' ? '🌡' : '❄' }); }
     var n = now(), j0 = n.getHours() >= 20 ? 1 : 0, sb = sportBest(j0);
@@ -2058,7 +2061,7 @@
       }
       body += '<div class="al-k">Terremotos a menos de 200 km · últimos 30 días</div><ul class="cur-l">' + (ql || '<li>Ninguno de magnitud 1 o más</li>') + '<li class="dim">Por debajo de magnitud 3 casi nunca se notan · fuente: EMSC / IGN</li></ul>';
     }
-    body += extrasIaHtml();
+    body += regimeHtml() + extrasIaHtml() + stationsTableHtml(null);
     body += '<div class="ch-sub">Visibilidad: METAR del aeropuerto de Reus · temperatura, viento y lluvia ya corregidos por la IA de previsión</div>';
     showPanel(iconSvg('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', '#FFD27A'), 'Índices · ' + esc(cfg.name), 'Hoy al aire libre', body);
   }
@@ -2121,6 +2124,147 @@
       buildChart(pts, { nowIdx: ni, aColor: '#5EC8FF', bColor: '#B79CFF', bDash: true, minSpan: 30, every: 1, fmt: function (v) { return (v > 0 ? '+' : '') + Math.round(v); } }) +
       legend([['#5EC8FF', 'medido (cm)'], ['#B79CFF', 'previsto: marea + viento y presión' + (conIa ? ' (corregido con IA)' : '')]]) +
       '<div class="ch-sub">Mareógrafo del puerto de Tarragona (Puertos del Estado, REDMAR) cada minuto' + (conIa ? ' · la IA baja el error de ' + fmtNum(nia.mae_model, 0) + ' a ' + fmtNum(nia.mae_ia, 0) + ' cm' : (nv.fc_err != null ? ' · la previsión se desvía ±' + fmtNum(nv.fc_err, 0) + ' cm' : '')) + '</div>';
+  }
+
+  /* ======================= Estaciones de alrededor en directo (datos abiertos de Meteocat) ======================= */
+  var ESTS = null, stnOn = false, stnLayer = null, RADAR_IA = null;
+  function loadEstaciones() {
+    if (cfg.demo) { ESTS = demoEsts(); drawStations(); return; }
+    if (!isHome) { ESTS = null; drawStations(); return; }
+    getJSON('estaciones.json?t=' + Math.floor(Date.now() / 300000), function (j) { ESTS = j; drawStations(); }, function () { /* se mantiene */ });
+    getJSON('radar_ia.json?t=' + Math.floor(Date.now() / 3600000), function (j) { RADAR_IA = j; }, function () { RADAR_IA = null; });
+  }
+  function demoEsts() {
+    var t = new Date(now().getTime() - 80 * 60000).toISOString().slice(0, 16) + 'Z';
+    var L0 = [['XE', 'Tarragona - Complex Educatiu', 41.104, 1.201, 18.1, 70, 12, 25, 320, 0.4], ['U6', 'Vinyols i els Arcs - Cambrils', 41.11, 1.05, 18.6, 66, 9, 22, 300, 0.2],
+      ['VQ', 'Constantí', 41.16, 1.21, 17.2, 74, 7, 18, 310, 0.6], ['YF', 'Miami Platja', 41.0, 0.98, 19.0, 68, 14, 29, 330, 0], ['YL', 'Riudecanyes', 41.13, 0.96, 16.4, 72, 5, 14, 290, 1.2], ['DK', 'Torredembarra', 41.15, 1.40, 17.9, 75, 10, 21, 250, 0.2]];
+    var out = [];
+    for (var i = 0; i < L0.length; i++) { var a = L0[i]; out.push({ id: a[0], name: a[1], lat: a[2], lon: a[3], temp: a[4], hum: a[5], wind: a[6], gust: a[7], dir: a[8], rain_today: a[9], t: t, tmax: a[4] + 2.1, tmin: a[4] - 5.3, trend: -0.4, km: 8 + i * 4 }); }
+    out[2].rad = 312; out[2].rad_today = 6.4; out[2].rads = [];
+    return { stations: out, updated: t };
+  }
+  function tempCol(t) { return t == null ? '#9AA9C2' : (t < 5 ? '#7FB6FF' : (t < 12 ? '#5EC8FF' : (t < 20 ? '#3DDC84' : (t < 27 ? '#FFD166' : (t < 33 ? '#FF9F43' : '#FF6B6B'))))); }
+  function drawStations() {
+    if (!map) { return; }
+    if (stnLayer) { map.removeLayer(stnLayer); stnLayer = null; }
+    var b = $('stn-btn');
+    if (b) { b.style.display = ESTS && ESTS.stations && ESTS.stations.length ? '' : 'none'; b.className = stnOn ? 'on' : ''; }
+    if (!stnOn || !ESTS || !ESTS.stations) { return; }
+    if (!userMoved && map.getZoom() !== viewZoom()) { programmatic = true; map.setView([cfg.lat, cfg.lon], viewZoom(), { animate: false }); programmatic = false; }
+    stnLayer = L.layerGroup();
+    for (var i = 0; i < ESTS.stations.length; i++) {
+      (function (s) {
+        var old = Date.now() - new Date(s.t).getTime() > 3 * 3600000;
+        var html = '<div class="stn' + (old ? ' old' : '') + '"><b style="color:' + tempCol(s.temp) + '">' + T1(s.temp) + '°</b>' + (s.rain_today >= 0.1 ? '<i>' + fmtNum(s.rain_today, 1) + '</i>' : '') + '</div>';
+        var m = L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: html }), keyboard: false, zIndexOffset: 500 });
+        m.on('click', function (ev) { if (ev.originalEvent && ev.originalEvent.stopPropagation) { ev.originalEvent.stopPropagation(); } L.DomEvent.stop(ev); openStation(s); });
+        stnLayer.addLayer(m);
+      })(ESTS.stations[i]);
+    }
+    stnLayer.addTo(map);
+  }
+  function initStations() {
+    var b = $('stn-btn');
+    if (!b) { return; }
+    try { stnOn = localStorage.getItem('estacion-estaciones') === '1'; } catch (e) { stnOn = false; }
+    b.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } stnOn = !stnOn; try { localStorage.setItem('estacion-estaciones', stnOn ? '1' : '0'); } catch (e) { /* nada */ } userMoved = false; drawStations(); fixMapSize(); };
+    drawStations();
+  }
+  function openStation(s) {
+    var t = new Date(new Date(s.t).getTime() + 30 * 60000), fa = [];
+    fa.push(['Temperatura', T1(s.temp) + '°', (s.trend != null ? (s.trend > 0 ? '↑ +' : (s.trend < 0 ? '↓ ' : '→ ')) + fmtNum(s.trend, 1) + '° en 1 h · ' : '') + 'máx ' + T1(s.tmax) + '° · mín ' + T1(s.tmin) + '°']);
+    if (s.hum != null) { fa.push(['Humedad', Math.round(s.hum) + ' %', '']); }
+    if (s.wind != null) { fa.push(['Viento', Math.round(s.wind) + ' km/h' + (s.dir != null ? ' ' + compass(s.dir) : ''), s.gust != null ? 'rachas ' + Math.round(s.gust) + ' km/h' : '']); }
+    fa.push(['Lluvia hoy', fmtNum(s.rain_today || 0, 1) + ' mm', '']);
+    if (s.pres != null) { fa.push(['Presión', Math.round(s.pres) + ' hPa', '']); }
+    if (s.rad != null) { fa.push(['Radiación solar', Math.round(s.rad) + ' W/m²', 'hoy ' + fmtNum(s.rad_today || 0, 1) + ' MJ/m²']); }
+    showPanel(iconSvg('<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>', tempCol(s.temp)), esc(s.name), 'a ' + Math.round(s.km) + ' km · ' + hhmm(t),
+      factsHtml(fa) + stationsTableHtml(s.id) + '<div class="ch-sub">Meteocat (XEMA) · datos abiertos de la Generalitat, con 1–2 h de retraso</div>');
+  }
+  function stationsTableHtml(sel) {
+    if (!ESTS || !ESTS.stations) { return ''; }
+    var r = '', l = ESTS.stations.slice().sort(function (a, b) { return a.km - b.km; });
+    for (var i = 0; i < l.length; i++) {
+      var s = l[i];
+      r += '<tr' + (s.id === sel ? ' class="sel"' : '') + '><td>' + esc(String(s.name).split(' - ')[0]) + '</td><td style="color:' + tempCol(s.temp) + '">' + T1(s.temp) + '°</td><td>' + (s.wind != null ? Math.round(s.wind) + (s.dir != null ? ' ' + compass(s.dir) : '') : '--') + '</td><td>' + fmtNum(s.rain_today || 0, 1) + '</td></tr>';
+    }
+    return '<div class="al-k">Estaciones de alrededor</div><table class="sun-t"><tr><th></th><th>Temp.</th><th>Viento</th><th>Lluvia</th></tr>' + r + '</table>';
+  }
+  /* radiación medida (Constantí) frente a la de cielo despejado (Haurwitz) */
+  function sunZenithCos(d) {
+    var rad = Math.PI / 180, doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
+    var dec = 23.44 * Math.sin(rad * 360 / 365 * (doy - 81)) * rad;
+    var B = rad * 360 / 365 * (doy - 81), eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+    var mins = d.getUTCHours() * 60 + d.getUTCMinutes() + 4 * cfg.lon + eot, ha = (mins / 4 - 180) * rad;
+    return Math.sin(cfg.lat * rad) * Math.sin(dec) + Math.cos(cfg.lat * rad) * Math.cos(dec) * Math.cos(ha);
+  }
+  function sunMeasured() {
+    if (!ESTS || !ESTS.stations || !isHome) { return null; }
+    for (var i = 0; i < ESTS.stations.length; i++) {
+      var s = ESTS.stations[i];
+      if (s.rad != null && Date.now() - new Date(s.t).getTime() < 3 * 3600000) {
+        var tm = new Date(new Date(s.t).getTime() + 15 * 60000), cz = sunZenithCos(tm), cs = cz > 0.05 ? 1098 * cz * Math.exp(-0.059 / cz) : 0;
+        return { s: s, clear: cs, pct: cs > 50 ? Math.min(120, Math.round(100 * s.rad / cs)) : null, t: tm };
+      }
+    }
+    return null;
+  }
+  function sunMeasuredHtml() {
+    var m = sunMeasured();
+    if (!m) { return ''; }
+    var txt = m.pct == null ? 'de noche o sol muy bajo' : (m.pct >= 80 ? 'sol pleno' : (m.pct >= 50 ? 'sol con nubes' : (m.pct >= 25 ? 'bastante nublado' : 'muy nublado')));
+    return '<div class="al-k">Sol medido · ' + esc(String(m.s.name).split(' - ')[0]) + ' (' + Math.round(m.s.km) + ' km)</div>' +
+      factsHtml([['Radiación ahora', Math.round(m.s.rad) + ' W/m²', (m.pct != null ? m.pct + ' % de un cielo despejado · ' : '') + txt + ' · ' + hhmm(m.t)],
+                 ['Energía de hoy', fmtNum(m.s.rad_today || 0, 1) + ' MJ/m²', '≈ ' + fmtNum((m.s.rad_today || 0) / 3.6, 1) + ' kWh por m²']]);
+  }
+
+  /* ======================= Situación del día (terral, levante, calma) y qué corrige la IA ======================= */
+  var REG_TXT = { terral: 'Terral / mestral', levante: 'Levante', calma: 'Calma (marinada de día)', sur: 'Viento del sur' };
+  var REG_EXPL = { terral: 'viento seco de tierra: noches menos frías y días más secos', levante: 'viento húmedo del mar: más nubes y posibles lluvias', calma: 'poco viento: de noche enfría mucho en el interior y de día entra la marinada', sur: 'viento del mar: temperaturas suaves y humedad alta' };
+  function regimeNow() {
+    var o = STN;
+    if (!o || o.wind == null || o.dir == null) { return null; }
+    if (o.wind < 7) { return 'calma'; }
+    if (o.dir >= 270 || o.dir <= 20) { return 'terral'; }
+    if (o.dir >= 30 && o.dir <= 140) { return 'levante'; }
+    return 'sur';
+  }
+  function iaDelta(j) {
+    var d = MOS && MOS.days && MOS.days[j];
+    if (!d || d.raw_max == null || d.max == null) { return null; }
+    return { reg: d.regime, dmx: d.max - d.raw_max, dmn: d.min - d.raw_min };
+  }
+  function regimeNote() {
+    if (!isHome || !MOS || !MOS.use) { return null; }
+    var x = iaDelta(0);
+    if (!x || !x.reg) { return null; }
+    var parts = [];
+    if (Math.abs(x.dmn) >= 1) { parts.push((x.dmn > 0 ? 'sube' : 'baja') + ' la mínima ' + fmtNum(Math.abs(x.dmn), 1) + '°'); }
+    if (Math.abs(x.dmx) >= 1) { parts.push((x.dmx > 0 ? 'sube' : 'baja') + ' la máxima ' + fmtNum(Math.abs(x.dmx), 1) + '°'); }
+    if (!parts.length) { return null; }
+    return { t: REG_TXT[x.reg] + ' hoy: la IA ' + parts.join(' y ') + ' respecto a los modelos', i: '🌬' };
+  }
+  function regimeHtml() {
+    if (!isHome || !MOS || !MOS.metrics || !MOS.metrics.max) { return ''; }
+    var li = '', rn = regimeNow(), x = iaDelta(0), rg = MOS.metrics.max.regimes, rgn = MOS.metrics.min.regimes;
+    if (rn) { li += '<li>Ahora en ' + esc(String(STN.station || '').replace(' aeropuerto', '')) + ': <b>' + REG_TXT[rn] + '</b> (' + Math.round(STN.wind) + ' km/h del ' + compass(STN.dir) + ')</li>'; }
+    if (x && x.reg) { li += '<li>Previsto hoy: <b>' + REG_TXT[x.reg] + '</b>, ' + REG_EXPL[x.reg] + '. La IA corrige la máxima ' + (x.dmx >= 0 ? '+' : '') + fmtNum(x.dmx, 1) + '° y la mínima ' + (x.dmn >= 0 ? '+' : '') + fmtNum(x.dmn, 1) + '°</li>'; }
+    if (rg) {
+      for (var g in rg) {
+        if (!rg.hasOwnProperty(g)) { continue; }
+        var a = rg[g], b = rgn && rgn[g];
+        li += '<li>Con ' + REG_TXT[g].toLowerCase() + ' (' + a.days + ' días de prueba): máxima ±' + fmtNum(a.mae_best, 1) + '° el mejor modelo (' + esc(a.best) + ') → <b>±' + fmtNum(a.mae_ia, 1) + '°</b> la IA' + (b ? '; mínima ±' + fmtNum(b.mae_best, 1) + '° → <b>±' + fmtNum(b.mae_ia, 1) + '°</b>' : '') + '</li>';
+      }
+    }
+    return li ? '<div class="al-k">Situación y corrección de la IA</div><ul class="cur-l">' + li + '<li class="dim">La IA da más peso al modelo que mejor acierta en cada situación</li></ul>' : '';
+  }
+  function radarIaHtml() {
+    var r = RADAR_IA;
+    if (!r || !isHome) { return ''; }
+    var li = r.factor != null ? '<li>Lluvia del radar: error ' + fmtNum(r.mae_raw, 1) + ' → <b>' + fmtNum(r.mae_ia, 1) + ' mm</b> por media hora (factor ×' + fmtNum(r.factor, 2) + ')' + (r.use ? '' : ' (no mejora, no se aplica)') + '</li>'
+      : '<li>Lluvia del radar: aprendiendo (' + r.wet + ' de ' + r.need + ' medias horas con lluvia)</li>';
+    if (r.pod != null && r.wet >= 5) { li += '<li>El radar vio el ' + Math.round(r.pod * 100) + ' % de las lluvias; ' + Math.round(r.far * 100) + ' % de sus avisos fueron en falso</li>'; }
+    return li;
   }
 
   /* ======================= Estación de AEMET (datos medidos) ======================= */
@@ -2808,6 +2952,7 @@
         factsHtml([['Duración del día', d.daylight_duration ? Math.floor(d.daylight_duration[0] / 3600) + ' h ' + pad(Math.round(d.daylight_duration[0] % 3600 / 60)) + ' min' : '--', dlt != null ? (dlt < 0 ? 'Mañana ' + (-dlt) + ' min menos' : 'Mañana ' + dlt + ' min más') : ''],
                    ['Luna', moonHtml(now()), ''],
                    ['Próxima luna llena', dayWord(mn.full) === 'hoy' ? 'hoy' : mn.full.getDate() + ' de ' + MONTHS[mn.full.getMonth()], 'luna nueva: ' + mn.newm.getDate() + ' de ' + MONTHS[mn.newm.getMonth()]]]) +
+        sunMeasuredHtml() +
         '<table class="sun-t"><tr><th></th><th>Salida</th><th>Puesta</th><th>Luz</th><th>UV</th></tr>' + rows + '</table>' +
         '<div class="al-k">Índice UV de las próximas horas</div>' + buildChart(pts, { h: 150, aColor: '#FFD27A', yMin: 0, yMax: 4, minSpan: 4, fmt: function (v) { return Math.round(v); } }) +
         '<button type="button" class="ix-btn" id="sun-ix">Índices: deporte, UV, estrellas, calor y heladas →</button>');
@@ -2862,12 +3007,14 @@
   var radarHost = '', lastObsKey = '', OBS = 100, displayed = null;
   var layerCache = {}, fcLayers = [];
 
+  /* con las estaciones a la vista se acerca el mapa (están a menos de 30 km) */
+  function viewZoom() { return stnOn && ESTS && ESTS.stations && ESTS.stations.length ? Math.max(cfg.zoom, 10) : cfg.zoom; }
   function fixMapSize() {
     if (!map) { return; }
     map.invalidateSize();
     if (!userMoved) {
       programmatic = true;
-      map.setView([cfg.lat, cfg.lon], cfg.zoom, { animate: false });
+      map.setView([cfg.lat, cfg.lon], viewZoom(), { animate: false });
       programmatic = false;
     }
   }
@@ -2892,6 +3039,7 @@
     }
     var m = pinMarker = L.marker([cfg.lat, cfg.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="pin"><div class="ring"></div><div class="core"></div><div class="name"></div></div>' }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(map);
     m.getElement().querySelector('.name').textContent = cfg.name;
+    try { initStations(); } catch (e) { /* nada */ }
   }
 
   /* ---- Pantalla pequeña o en vertical: diseño de una columna (lo decide el CSS; aquí se ajusta el mapa) ---- */
@@ -3198,7 +3346,8 @@
     colorCache[key] = bd < 6000 ? best : 0;
     return colorCache[key];
   }
-  function dbzToMmh(z) { return z ? Math.pow(Math.pow(10, z / 10) / 200, 1 / 1.6) : 0; }
+  /* la IA del radar (comparando con los pluviómetros) corrige la intensidad si mejora */
+  function dbzToMmh(z) { return z ? Math.pow(Math.pow(10, z / 10) / 200, 1 / 1.6) * (RADAR_IA && RADAR_IA.use && RADAR_IA.factor && isHome ? RADAR_IA.factor : 1) : 0; }
   function mmhLevel(r) { return r <= 0 ? 0 : (r < 2 ? 1 : (r < 10 ? 2 : 3)); }
   function pixLevel(d, o) { return mmhLevel(dbzToMmh(pixDbz(d, o))); }
 
