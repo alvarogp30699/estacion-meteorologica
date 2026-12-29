@@ -332,6 +332,7 @@
     if (cfg.demo || !cfg.mosUrl) { return; }
     getJSON(cfg.mosUrl + '?t=' + Math.floor(Date.now() / 1800000), function (m) { MOS = m; if (W) { renderWeather(W); } }, function () { /* sin corrección */ });
   }
+  var BIAS_SRC = null;
   function applyBias(d) {
     var h = d && d.hourly, i, k;
     if (!h || !h.temperature_2m || !h.time) { return; }
@@ -344,12 +345,16 @@
     var raw = mosMap(d), t = raw.slice(), aBase = null, a = null;
     if (h._rawA) { aBase = []; for (i = 0; i < raw.length; i++) { aBase.push(h._rawA[i] + (raw[i] - h._rawT[i])); } a = aBase.slice(); }
     if (obsFresh() && STN.hours && STN.hours.length) {
-      var pos = {}, diffs = [];
+      var pos = {}, diffs = [], sbB = null, shs = null;
+      try { sbB = salouBlend(STN); shs = sbB ? salouHours() : null; } catch (eB) { sbB = null; shs = null; }
       for (i = 0; i < h.time.length; i++) { pos[parseLocal(h.time[i]).getTime()] = i; }
-      for (k = STN.hours.length - 1; k >= 0 && diffs.length < 6; k--) {
-        var o = STN.hours[k], ii = o && o.temp != null ? pos[new Date(o.t).getTime()] : null;
+      /* con «Salou estimada», la diferencia con la previsión se mide con la media de las dos estaciones */
+      var serie = shs && shs.length >= 3 ? shs : STN.hours;
+      for (k = serie.length - 1; k >= 0 && diffs.length < 6; k--) {
+        var o = serie[k], ii = o && o.temp != null ? pos[new Date(o.t).getTime()] : null;
         if (ii != null && raw[ii] != null) { diffs.push(o.temp - raw[ii]); }
       }
+      BIAS_SRC = serie === shs ? 'Salou' : String(STN.station || 'la estación').replace(' aeropuerto', '');
       if (diffs.length >= 3) {
         var b = 0; for (k = 0; k < diffs.length; k++) { b += diffs[k]; } b /= diffs.length;
         b = Math.max(-5, Math.min(5, b));
@@ -367,7 +372,8 @@
           }
           /* máxima y mínima de hoy: lo medido hasta ahora + lo previsto corregido */
           for (i = 0; i < t.length; i++) { if (String(h.time[i]).slice(0, 10) === today && i >= idx) { mx = Math.max(mx, t[i]); mn = Math.min(mn, t[i]); } }
-          for (k = 0; k < STN.hours.length; k++) {
+          if (sbB) { mx = Math.max(mx, sbB.mx); mn = Math.min(mn, sbB.mn); }
+          for (k = 0; !sbB && k < STN.hours.length; k++) {
             var oh = STN.hours[k], dt = new Date(oh.t);
             if (!sameDay(dt, now())) { continue; }
             if (oh.tmax != null) { mx = Math.max(mx, oh.tmax); } else if (oh.temp != null) { mx = Math.max(mx, oh.temp); }
@@ -391,7 +397,7 @@
       }
     }
     var el = $('bias');
-    if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + String(STN.station || 'la estación').replace(' aeropuerto', '') : ''; }
+    if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + (BIAS_SRC || String(STN.station || 'la estación').replace(' aeropuerto', '')) : ''; }
   }
 
   function renderWeather(d) {
@@ -2131,7 +2137,7 @@
   function loadEstaciones() {
     if (cfg.demo) { ESTS = demoEsts(); drawStations(); return; }
     if (!isHome) { ESTS = null; drawStations(); return; }
-    getJSON('estaciones.json?t=' + Math.floor(Date.now() / 300000), function (j) { ESTS = j; drawStations(); if (W && STN) { try { applyObsStation(); } catch (e) { /* nada */ } } }, function () { /* se mantiene */ });
+    getJSON('estaciones.json?t=' + Math.floor(Date.now() / 300000), function (j) { var first = !ESTS; ESTS = j; drawStations(); if (W) { try { if (first) { renderWeather(W); } else if (STN) { applyObsStation(); } } catch (e) { /* nada */ } } }, function () { /* se mantiene */ });
     getJSON('radar_ia.json?t=' + Math.floor(Date.now() / 3600000), function (j) { RADAR_IA = j; }, function () { RADAR_IA = null; });
   }
   function demoEsts() {
@@ -2444,6 +2450,17 @@
     if (!ESTS || !ESTS.stations) { return null; }
     for (var i = 0; i < ESTS.stations.length; i++) { if (ESTS.stations[i].id === id) { return ESTS.stations[i].hist || null; } }
     return null;
+  }
+  /* media de las dos estaciones en cada hora en punto (lectura de :30 a :00, que acaba a esa hora) */
+  function salouHours() {
+    var hu = stHist('U6'), hx = stHist('XE'), out = [], mapX = {}, i;
+    if (!hu || !hx) { return null; }
+    for (i = 0; i < hx.length; i++) { mapX[hx[i][0]] = hx[i][1]; }
+    for (i = 0; i < hu.length; i++) {
+      if (hu[i][0].slice(14, 16) !== '30' || mapX[hu[i][0]] == null) { continue; }
+      out.push({ t: new Date(new Date(hu[i][0]).getTime() + 1800000).toISOString(), temp: (mapX[hu[i][0]] + hu[i][1]) / 2 });
+    }
+    return out;
   }
   function salouBlend(o) {
     if (!isHome || !o || o.temp == null || !/tarragona/i.test(String(o.station || ''))) { return null; }
