@@ -63,6 +63,21 @@ def main():
                     v["real"] = {"max": h["tmax"], "min": h["tmin"], "rain": h.get("rain"), "gust": h.get("gust")}
     except Exception as e:
         print("Sin historial:", e)
+    # 2b) Salou: media de Tarragona y Cambrils (datos abiertos de Meteocat), que es lo que muestra la app
+    try:
+        DX = json.load(open(os.path.join("datos", "dias_xema.json"), encoding="utf-8"))
+        xe, u6 = DX.get("XE") or {}, DX.get("U6") or {}
+        n = 0
+        for k, v in D.items():
+            a, b = xe.get(k), u6.get(k)
+            if k < hoy.isoformat() and a and b and a.get("tmax") is not None and b.get("tmax") is not None:
+                m = lambda c: round((a[c] + b[c]) / 2, 1) if a.get(c) is not None and b.get(c) is not None else None
+                v["real"] = {"max": m("tmax"), "min": m("tmin"), "rain": m("rain"), "gust": m("gust")}
+                n += 1
+        if n:
+            V["station"] = "Salou (media de Tarragona y Cambrils)"
+    except Exception as e:
+        print("Sin datos de Salou:", e)
     # 3) resumen de los últimos 30 días
     desde = (hoy - timedelta(days=30)).isoformat()
     for lead in ["p%d" % i for i in range(7)] + ["m%d" % i for i in range(7)]:

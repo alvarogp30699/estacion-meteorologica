@@ -2641,6 +2641,11 @@
     placeSummary();
     afterAlertLayout(wasWide);
   }
+  function cmpsLegend(c) {
+    var r = '';
+    for (var i = 0; i < c.length; i++) { r += ' · <span class="k3" style="border-top-color:' + c[i].col + '"></span>' + esc(String(c[i].st.name).split(' - ')[0].replace('Vinyols i els Arcs', 'Cambrils')); }
+    return r;
+  }
   /* Gráfico de las últimas 24 h: lo medido en la estación si lo hay; si no, el modelo */
   function openHistory() {
     if (!W) { return; }
@@ -2672,28 +2677,42 @@
       for (var k = Math.max(0, idx - 24); k <= idx; k++) { pts.push({ d: parseLocal(h.time[k]), t: h.temperature_2m[k], r: h.precipitation[k] || 0 }); }
     }
     if (pts.length < 2) { return; }
-    /* otra estación para comparar: Cambrils (o Tarragona si la principal es Cambrils), cada 30 min */
-    var cmp = null;
+    /* Salou estimada (media de Tarragona y Cambrils) como línea principal; las dos estaciones, discontinuas */
+    var sbH = null, shH = null, cmps = [];
+    try { sbH = obsFresh() ? salouBlend(STN) : null; shH = sbH ? salouHours() : null; } catch (eH) { sbH = null; }
+    if (sbH && shH && shH.length > 6) {
+      var smap = {};
+      for (i = 0; i < shH.length; i++) { smap[new Date(shH[i].t).getTime()] = shH[i].temp; }
+      for (i = 0; i < pts.length; i++) {
+        var sv = smap[pts[i].d.getTime()];
+        if (sv != null) { pts[i].t = Math.round(sv * 10) / 10; pts[i].mx = null; pts[i].mn = null; pts[i].m = false; }
+      }
+      if (pts.length && pts[pts.length - 1].d.getTime() === obsEnd(STN).getTime()) { pts[pts.length - 1].t = sbH.v; }
+      src = 'Medido en Salou (media de Tarragona y Cambrils)';
+    }
     if (isHome && ESTS && ESTS.stations && pts.length) {
-      var want = /cambrils|vinyols/i.test(String(STN && STN.station || '')) ? 'XE' : 'U6';
-      for (var ce = 0; ce < ESTS.stations.length; ce++) { if (ESTS.stations[ce].id === want && ESTS.stations[ce].hist && ESTS.stations[ce].hist.length > 4) { cmp = ESTS.stations[ce]; } }
+      var wants = sbH ? ['XE', 'U6'] : [/cambrils|vinyols/i.test(String(STN && STN.station || '')) ? 'XE' : 'U6'];
+      for (var ce = 0; ce < ESTS.stations.length; ce++) {
+        var es = ESTS.stations[ce];
+        if (wants.indexOf(es.id) >= 0 && es.hist && es.hist.length > 4) { cmps.push({ st: es, col: es.id === 'XE' ? '#FF8FA3' : '#7FD1FF', pts: [] }); }
+      }
     }
     var Wd = 1000, Hd = 230, L = 40, R = 40, T = 22, B = 34, lo = 1e9, hi = -1e9, rmax = 0, rsum = 0, n = pts.length;
     for (i = 0; i < n; i++) { if (pts[i].t != null) { lo = Math.min(lo, pts[i].t); hi = Math.max(hi, pts[i].t); } rmax = Math.max(rmax, pts[i].r); rsum += pts[i].r; }
-    var cpts = [];
-    if (cmp) {
-      var t0 = pts[0].d.getTime(), t1 = pts[n - 1].d.getTime();
-      for (i = 0; i < cmp.hist.length; i++) {
-        var tc = new Date(cmp.hist[i][0]).getTime() + 1800000;
+    var t0 = pts[0].d.getTime(), t1 = pts[n - 1].d.getTime();
+    for (var cq = 0; cq < cmps.length; cq++) {
+      var ch = cmps[cq].st.hist;
+      for (i = 0; i < ch.length; i++) {
+        var tc = new Date(ch[i][0]).getTime() + 1800000;
         if (tc < t0 || tc > t1) { continue; }
         var j0 = 0;
         while (j0 < n - 2 && pts[j0 + 1].d.getTime() <= tc) { j0++; }
         var fi = j0 + (tc - pts[j0].d.getTime()) / Math.max(1, pts[j0 + 1].d.getTime() - pts[j0].d.getTime());
-        cpts.push([fi, cmp.hist[i][1]]);
-        lo = Math.min(lo, cmp.hist[i][1]); hi = Math.max(hi, cmp.hist[i][1]);
+        cmps[cq].pts.push([fi, ch[i][1]]);
+        lo = Math.min(lo, ch[i][1]); hi = Math.max(hi, ch[i][1]);
       }
-      if (cpts.length < 4) { cpts = []; cmp = null; }
     }
+    for (cq = cmps.length - 1; cq >= 0; cq--) { if (cmps[cq].pts.length < 4) { cmps.splice(cq, 1); } }
     lo = Math.floor(lo - 1); hi = Math.ceil(hi + 1);
     function X(i) { return L + (Wd - L - R) * i / (n - 1); }
     function Y(t) { return T + (Hd - T - B) * (hi - t) / (hi - lo); }
@@ -2713,10 +2732,10 @@
     for (var g = lo; g <= hi; g += Math.max(1, Math.round((hi - lo) / 4))) {
       svg = '<line x1="' + L + '" x2="' + (Wd - R) + '" y1="' + Y(g).toFixed(1) + '" y2="' + Y(g).toFixed(1) + '" stroke="#22304A"/><text x="' + (L - 8) + '" y="' + (Y(g) + 4).toFixed(1) + '" fill="#9AA9C2" font-size="12" text-anchor="end">' + g + '°</text>' + svg;
     }
-    if (cpts.length) {
+    for (cq = 0; cq < cmps.length; cq++) {
       var cl = [];
-      for (i = 0; i < cpts.length; i++) { cl.push(X(cpts[i][0]).toFixed(1) + ',' + Y(cpts[i][1]).toFixed(1)); }
-      svg += '<polyline points="' + cl.join(' ') + '" fill="none" stroke="#7FD1FF" stroke-width="1.8" stroke-dasharray="5 4" stroke-linejoin="round" opacity="0.85"/>';
+      for (i = 0; i < cmps[cq].pts.length; i++) { cl.push(X(cmps[cq].pts[i][0]).toFixed(1) + ',' + Y(cmps[cq].pts[i][1]).toFixed(1)); }
+      svg += '<polyline points="' + cl.join(' ') + '" fill="none" stroke="' + cmps[cq].col + '" stroke-width="1.6" stroke-dasharray="5 4" stroke-linejoin="round" opacity="0.8"/>';
     }
     svg += '<polyline points="' + line.join(' ') + '" fill="none" stroke="#FFB86B" stroke-width="2.5" stroke-linejoin="round"/>';
     for (i = 0; i < line.length; i++) { var c = line[i].split(','); svg += pts[i] && pts[i].m ? '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="2.6" fill="#0F1728" stroke="#FFB86B" stroke-width="1.3"/>' : '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="2.6" fill="#FFB86B"/>'; }
@@ -2733,7 +2752,7 @@
       '<button type="button" class="dp-x" aria-label="Cerrar">×</button></div>' +
       '<svg class="hist" viewBox="0 0 ' + Wd + ' ' + Hd + '" preserveAspectRatio="none" aria-label="Gráfico de temperatura y lluvia de las últimas 24 horas">' + svg + '</svg>' +
       factsPanelHtml() + verifHtml() + histHtml() + recordsHtml() +
-      '<div class="dp-foot"><span class="k1"></span>temperatura' + (cmp ? ' · <span class="k3"></span>' + esc(String(cmp.name).split(' - ')[0].replace('Vinyols i els Arcs', 'Cambrils')) + ' (comparación)' : '') + ' · <span class="k2"></span>lluvia por hora (mm) · toca fuera para cerrar</div></div>';
+      '<div class="dp-foot"><span class="k1"></span>' + (sbH ? 'Salou' : 'temperatura') + cmpsLegend(cmps) + ' · <span class="k2"></span>lluvia por hora (mm) · toca fuera para cerrar</div></div>';
     $('daypanel').innerHTML = html;
     $('daypanel').className = 'on';
     clearTimeout(dayTimer);
