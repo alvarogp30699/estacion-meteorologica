@@ -59,48 +59,48 @@
    "raw_min": 7.9,
    "rain_prob": 2,
    "rain_mm": 0.0,
-   "gust": 40,
+   "gust": 41,
    "raw_gust": 24
   },
   {
    "date": "2026-12-30",
-   "max": 16.0,
+   "max": 15.9,
    "raw_max": 14.6,
-   "min": 4.7,
-   "raw_min": 6.8,
+   "min": 5.0,
+   "raw_min": 7.0,
    "rain_prob": 8,
    "rain_mm": 0.2,
    "gust": 27,
-   "raw_gust": 16
+   "raw_gust": 17
   },
   {
    "date": "2026-12-31",
    "max": 15.7,
-   "raw_max": 14.3,
-   "min": 6.6,
-   "raw_min": 8.1,
+   "raw_max": 14.4,
+   "min": 6.3,
+   "raw_min": 7.9,
    "rain_prob": 1,
    "rain_mm": 0.0,
    "gust": 61,
-   "raw_gust": 59
+   "raw_gust": 60
   },
   {
    "date": "2027-01-01",
    "max": 14.9,
    "raw_max": 13.5,
-   "min": 5.3,
-   "raw_min": 7.1,
+   "min": 4.8,
+   "raw_min": 6.8,
    "rain_prob": 2,
    "rain_mm": 0.0,
-   "gust": 58,
-   "raw_gust": 50
+   "gust": 60,
+   "raw_gust": 49
   },
   {
    "date": "2027-01-02",
-   "max": 17.7,
-   "raw_max": 16.6,
-   "min": 10.3,
-   "raw_min": 10.5,
+   "max": 17.4,
+   "raw_max": 16.3,
+   "min": 10.0,
+   "raw_min": 10.4,
    "rain_prob": 5,
    "rain_mm": 0.2,
    "gust": 60,
@@ -188,5 +188,5 @@
    "media": 6.122
   }
  },
- "updated": "2026-12-29T04:15:50+00:00"
+ "updated": "2026-12-29T04:35:28+00:00"
 }
