@@ -130,6 +130,28 @@ def extras(dia):
     return out
 
 
+REGIMENES = ("terral", "levante", "calma", "sur")
+
+
+def regimen(dia):
+    """Situación del día según el viento medio que prevén los modelos:
+    terral/mestral (del NO-N, seco), levante (del E-NE), calma (poco viento: marinada de día, inversión de noche), sur."""
+    us = [dia[m]["u"] for m in dia if dia[m].get("u") is not None]
+    vs = [dia[m]["v"] for m in dia if dia[m].get("v") is not None]
+    if not us:
+        return "calma"
+    u, v = sum(us) / len(us), sum(vs) / len(vs)
+    vel = math.hypot(u, v)
+    dr = (math.degrees(math.atan2(u, v)) + 360) % 360
+    if vel < 7:
+        return "calma"
+    if dr >= 270 or dr <= 20:
+        return "terral"
+    if 30 <= dr <= 140:
+        return "levante"
+    return "sur"
+
+
 def rasgos(d, dia, que):
     """Vector de entrada: valor de cada modelo (si falta, la media de los demás), nubes, viento y época del año."""
     vals = {m: dia[m][que] for m in MODELOS if m in dia}
@@ -140,8 +162,13 @@ def rasgos(d, dia, que):
     nubs = [dia[m]["nub"] for m in dia if dia[m]["nub"] is not None]
     vtos = [dia[m]["vto"] for m in dia if dia[m]["vto"] is not None]
     doy = date.fromisoformat(d).timetuple().tm_yday
+    mods = list(x)
     x += [sum(nubs) / len(nubs) if nubs else 50.0, sum(vtos) / len(vtos) if vtos else 10.0,
           math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)] + extras(dia)
+    # situación (terral, levante, calma) y peso de cada modelo según la situación
+    r = regimen(dia)
+    ind = [1.0 if r == g else 0.0 for g in REGIMENES[:3]]
+    x += ind + [m_ * ind[0] for m_ in mods] + [m_ * ind[1] for m_ in mods] + [m_ * ind[2] for m_ in mods]
     return x
 
 
@@ -302,7 +329,11 @@ def main():
     except Exception:
         prev = {}
     # también se reentrena al momento si la versión guardada no tiene aún lluvia y rachas
-    forzar = os.environ.get("MOS_FORZAR") == "1" or (os.path.exists(os.path.join("datos", "dias_xema.json")) and not prev.get("xa")) or "rain" not in prev or "gust" not in prev or "method" not in ((prev.get("metrics") or {}).get("max") or {})
+    try:
+        _bo = json.load(open(os.path.join("datos", "horas_boya.json"), encoding="utf-8")).get("_relleno")
+    except Exception:
+        _bo = False
+    forzar = (_bo and ((prev.get("sea") or {}).get("sst") or {}).get("days", 0) < 30) or os.environ.get("MOS_FORZAR") == "1" or (os.path.exists(os.path.join("datos", "dias_xema.json")) and not prev.get("xa")) or "rain" not in prev or "gust" not in prev or "method" not in ((prev.get("metrics") or {}).get("max") or {})
     if not forzar and prev.get("trainedOn") == loc.date().isoformat():
         print("MOS ya entrenado hoy")
         return
@@ -473,6 +504,17 @@ def main():
                                "mae_models": {NOMBRE[m]: round(v, 2) for m, v in crudo.items()},
                                "bias_mos": round(sum(p - q for p, q in zip(mos, real)) / len(real), 2),
                                "test_days": len(pru)}
+        # acierto por situación (qué modelo va mejor con terral, levante, calma...)
+        regs = {}
+        for r_, p_ in zip(pru, mos):
+            g = regimen(prevision[r_[0]])
+            e = regs.setdefault(g, {"n": 0, "ia": 0.0, "m": {m: 0.0 for m in MODELOS}})
+            e["n"] += 1; e["ia"] += abs(p_ - r_[2])
+            for i, m in enumerate(MODELOS):
+                e["m"][m] += abs(r_[1][i] - r_[2])
+        res["metrics"][que]["regimes"] = {g: {"days": e["n"], "mae_ia": round(e["ia"] / e["n"], 2),
+                                              "best": NOMBRE[min(e["m"], key=e["m"].get)], "mae_best": round(min(e["m"].values()) / e["n"], 2)}
+                                          for g, e in regs.items() if e["n"] >= 3}
         print(que, res["metrics"][que])
         modelos_finales[que] = f_fin  # con todos los datos
     res["use"] = all(res["metrics"][q]["mae_mos"] < res["metrics"][q]["mae_best"] for q in ("max", "min"))
@@ -700,7 +742,7 @@ def main():
         for d in sorted(fut):
             if d < loc.date().isoformat():
                 continue
-            fila = {"date": d}
+            fila = {"date": d, "regime": regimen(fut[d])}
             for que in ("max", "min"):
                 x = rasgos(d, fut[d], que)
                 if x is None:

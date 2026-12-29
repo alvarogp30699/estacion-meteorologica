@@ -79,6 +79,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 8
         run: python3 -u tools/aire.py
+      - name: Historia de la boya (una vez)
+        continue-on-error: true
+        timeout-minutes: 6
+        run: python3 -u tools/boya_historia.py
       - name: Previsión del mar del día (para la IA del mar)
         continue-on-error: true
         timeout-minutes: 1
