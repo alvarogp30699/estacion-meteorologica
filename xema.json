@@ -36,7 +36,7 @@
   },
   "2026-12-29": {
    "tmax": 14.5,
-   "tmin": 9.8
+   "tmin": 8.7
   }
  },
  "station_full": "Tarragona - Complex Educatiu",
@@ -44,19 +44,6 @@
  "source": "Meteocat (XEMA)",
  "km": 5.9,
  "hours": [
-  {
-   "t": "2026-12-28T02:00:00+00:00",
-   "temp": 10.4,
-   "tmax": 10.4,
-   "tmin": 8.3,
-   "rain": 0,
-   "hum": 73,
-   "wind": 6.8,
-   "gust": 14.8,
-   "medias": 2,
-   "dir": 312,
-   "pres": 1024.2
-  },
   {
    "t": "2026-12-28T03:00:00+00:00",
    "temp": 9.7,
@@ -373,25 +360,25 @@
    "t": "2026-12-29T03:00:00+00:00",
    "temp": 9.8,
    "tmax": 9.8,
-   "tmin": 9.8,
+   "tmin": 8.7,
    "rain": 0,
    "hum": 76,
    "wind": 3.6,
-   "gust": 9.7,
-   "medias": 1,
+   "gust": 12.6,
+   "medias": 2,
    "dir": 320,
    "pres": 1024.3
   }
  ],
- "time": "2026-12-29T03:00:00+00:00",
- "temp": 9.8,
- "hum": 76,
- "wind": 3.6,
- "gust": 9.7,
- "dir": 320,
- "pressure": 1024.3,
+ "time": "2026-12-29T03:30:00+00:00",
+ "temp": 8.7,
+ "hum": 82,
+ "wind": 4.7,
+ "gust": 12.6,
+ "dir": 318,
+ "pressure": 1024.2,
  "rain_1h": null,
  "rain_last30": 0,
  "rain_today": 0.0,
- "updated": "2026-12-29T03:46:13+00:00"
+ "updated": "2026-12-29T04:30:48+00:00"
 }
