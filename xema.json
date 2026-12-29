@@ -36,7 +36,7 @@
   },
   "2026-12-29": {
    "tmax": 14.5,
-   "tmin": 12.1
+   "tmin": 11.5
   }
  },
  "station_full": "Tarragona - Complex Educatiu",
@@ -368,17 +368,30 @@
    "medias": 2,
    "dir": 284,
    "pres": 1024.1
+  },
+  {
+   "t": "2026-12-29T01:00:00+00:00",
+   "temp": 11.5,
+   "tmax": 11.5,
+   "tmin": 11.5,
+   "rain": 0,
+   "hum": 70,
+   "wind": 8.3,
+   "gust": 23.4,
+   "medias": 1,
+   "dir": 294,
+   "pres": 1024.9
   }
  ],
- "time": "2026-12-29T00:30:00+00:00",
- "temp": 12.1,
- "hum": 66,
- "wind": 7.2,
- "gust": 13.7,
- "dir": 354,
- "pressure": 1024.3,
+ "time": "2026-12-29T01:00:00+00:00",
+ "temp": 11.5,
+ "hum": 70,
+ "wind": 8.3,
+ "gust": 23.4,
+ "dir": 294,
+ "pressure": 1024.9,
  "rain_1h": null,
  "rain_last30": 0,
  "rain_today": 0.0,
- "updated": "2026-12-29T01:15:47+00:00"
+ "updated": "2026-12-29T01:45:44+00:00"
 }
