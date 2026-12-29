@@ -321,6 +321,14 @@ def mae(a, b):
     return sum(abs(p - q) for p, q in zip(a, b)) / len(a)
 
 
+def _xa():
+    """¿hay ya historia de Tarragona de los datos abiertos?"""
+    try:
+        return len(json.load(open(os.path.join("datos", "dias_xema.json"), encoding="utf-8")).get("XE") or {}) >= 60
+    except Exception:
+        return False
+
+
 def main():
     ahora = datetime.now(timezone.utc)
     loc = ahora.astimezone(TZ)
@@ -333,7 +341,7 @@ def main():
         _bo = json.load(open(os.path.join("datos", "horas_boya.json"), encoding="utf-8")).get("_relleno")
     except Exception:
         _bo = False
-    forzar = (_bo and ((prev.get("sea") or {}).get("sst") or {}).get("days", 0) < 30) or os.environ.get("MOS_FORZAR") == "1" or (os.path.exists(os.path.join("datos", "dias_xema.json")) and not prev.get("xa")) or "rain" not in prev or "gust" not in prev or "method" not in ((prev.get("metrics") or {}).get("max") or {})
+    forzar = (_bo and ((prev.get("sea") or {}).get("sst") or {}).get("days", 0) < 30) or os.environ.get("MOS_FORZAR") == "1" or (_xa() and not prev.get("xa")) or "rain" not in prev or "gust" not in prev or "method" not in ((prev.get("metrics") or {}).get("max") or {})
     if not forzar and prev.get("trainedOn") == loc.date().isoformat():
         print("MOS ya entrenado hoy")
         return
@@ -400,7 +408,7 @@ def main():
         C = {}
     prevision = C.get("dias") or {}
     prev_h = C.get("horas") or {}
-    rehacer = os.path.exists(os.path.join("datos", "dias_xema.json")) and not prev.get("xa")
+    rehacer = _xa() and not prev.get("xa")
     if rehacer:
         print("Historia nueva de Meteocat: se vuelve a descargar el archivo horario de previsiones")
     if prevision and not rehacer:

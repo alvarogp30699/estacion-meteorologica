@@ -64,40 +64,52 @@ def unir(f, base, pref):
 
 
 def historia(codi):
-    """hora a hora desde INICIO: media, máx, mín y suma por variable (una consulta por variable)"""
+    """hora a hora desde INICIO (lecturas de 30 min agregadas aquí): media, máx, mín y suma por variable"""
     out = {}
+    tiene = set()
     for cod, campo in VAR.items():
+        base_c = campo.rstrip("62")
+        if base_c in tiene and campo != base_c:
+            continue  # ya hay viento a 10 m: no hace falta el de 6 o 2 m
+        filas = []
         try:
-            d = leer({"$select": "date_trunc_ymdh(data_lectura) as h, avg(valor_lectura) as a, max(valor_lectura) as mx, "
-                                 "min(valor_lectura) as mn, sum(valor_lectura) as s, count(valor_lectura) as n",
-                      "$where": "codi_estacio='%s' AND codi_variable='%s' AND data_lectura >= '%s'" % (codi, cod, INICIO),
-                      "$group": "h", "$order": "h", "$limit": 50000})
+            off = 0
+            while True:
+                d = leer({"$select": "data_lectura, valor_lectura",
+                          "$where": "codi_estacio='%s' AND codi_variable='%s' AND data_lectura >= '%s'" % (codi, cod, INICIO),
+                          "$order": "data_lectura", "$limit": 50000, "$offset": off})
+                filas += d
+                if len(d) < 50000:
+                    break
+                off += 50000
         except Exception as e:
             print("  %s var %s falló: %s" % (codi, cod, e))
             continue
-        if not d:
+        if not filas:
             continue
-        for r in d:
-            k = hora(r["h"])
+        tiene.add(base_c)
+        por = {}
+        for r in filas:
+            try:
+                por.setdefault(hora(r["data_lectura"]), []).append(float(r["valor_lectura"]))
+            except (KeyError, ValueError):
+                continue
+        for k, vs in por.items():
             f = out.setdefault(k, {})
-            a = float(r["a"])
+            a = sum(vs) / len(vs)
             if campo == "rain":
-                f["rain"] = round(float(r["s"]), 1)
+                f["rain"] = round(sum(vs), 1)
             elif campo.startswith("gust"):
-                f[campo] = round(float(r["mx"]), 1)
+                f[campo] = round(max(vs) * 3.6, 1)
             elif campo == "temp":
-                f["temp"] = round(a, 1); f["tmax"] = round(float(r["mx"]), 1); f["tmin"] = round(float(r["mn"]), 1)
+                f["temp"] = round(vs[-1], 1); f["tmax"] = round(max(vs), 1); f["tmin"] = round(min(vs), 1)
             elif campo.startswith("dir"):
-                f[campo] = round(float(r["mx"]))  # aproximado (no hace falta media circular para la IA)
+                f[campo] = round(vs[-1])
             elif campo.startswith("wind"):
                 f[campo] = round(a * 3.6, 1)  # m/s → km/h
             else:
                 f[campo] = round(a, 1)
-        print("  %s %s: %d horas" % (codi, campo, len(d)))
-    for k in out:
-        for g in ("gust", "gust6", "gust2"):
-            if out[k].get(g) is not None:
-                out[k][g] = round(out[k][g] * 3.6, 1)
+        print("  %s %s: %d lecturas, %d horas" % (codi, campo, len(filas), len(por)))
     return {k: unir(v, {}, "") for k, v in out.items()}
 
 
@@ -135,6 +147,7 @@ if est.get("historia") != hoy:
         print("Datos abiertos: historia de", codi, "desde", INICIO[:10])
         h = historia(codi)
         if not h:
+            print("  sin datos de", codi)
             continue
         A = cargar(path, {})
         nuevas = 0
@@ -148,8 +161,9 @@ if est.get("historia") != hoy:
         dd = dias(A)
         DXd.setdefault(codi, {}).update(dd)
         print("  %s: %d horas nuevas · %d en total · %d días completos" % (codi, nuevas, len(A), len(dd)))
-    guardar(DX, DXd)
-    est["historia"] = hoy
+    if DXd.get("XE"):
+        guardar(DX, DXd)
+        est["historia"] = hoy
 
 # ---------------------------------------------------------------- 2) estaciones de alrededor, ahora
 lista = [c for c in cerca if c.get("km", 99) <= 30][:10]
