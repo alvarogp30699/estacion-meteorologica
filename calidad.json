@@ -1,7 +1,7 @@
 {
  "flags": [],
  "info": {
-  "temp_pares": 210,
+  "temp_pares": 211,
   "temp_pares_cambrils": 3036,
   "temp_z_cambrils": [
    0.6,
@@ -9,5 +9,5 @@
    -1.4
   ]
  },
- "updated": "2026-12-30T11:01:00+00:00"
+ "updated": "2026-12-30T11:16:08+00:00"
 }
