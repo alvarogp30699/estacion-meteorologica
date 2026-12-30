@@ -2752,7 +2752,7 @@
       if (pts[i].t != null) { line.push(X(i).toFixed(1) + ',' + Y(pts[i].t).toFixed(1)); if (pts[i].t > pts[imx].t) { imx = i; } if (pts[i].t < pts[imn].t) { imn = i; } }
       /* todas las horas; las de cada 3 h, más marcadas */
       var hr3 = pts[i].d.getHours() % 3 === 0;
-      svg += '<text x="' + X(i).toFixed(1) + '" y="' + (Hd - 12) + '" fill="' + (hr3 ? '#C5D1E6' : '#7F8DA6') + '" font-size="' + (n > 26 ? 10 : 12) + '" text-anchor="middle">' + pad(pts[i].d.getHours()) + '</text>';
+      svg += '<text x="' + X(i).toFixed(1) + '" y="' + (Hd - 12) + '" fill="' + (hr3 ? '#C5D1E6' : '#7F8DA6') + '" font-size="' + (n > 26 ? 10 : 12) + '" text-anchor="middle">' + (pts[i].d.getMinutes() ? pts[i].d.getHours() + ':' + pad(pts[i].d.getMinutes()) : pad(pts[i].d.getHours())) + '</text>';
       svg += '<line x1="' + X(i).toFixed(1) + '" x2="' + X(i).toFixed(1) + '" y1="' + (Hd - B) + '" y2="' + (Hd - B + 4) + '" stroke="#3A4C6B"/>';
     }
     for (var g = lo; g <= hi; g += Math.max(1, Math.round((hi - lo) / 4))) {
