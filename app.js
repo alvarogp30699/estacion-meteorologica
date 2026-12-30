@@ -2386,13 +2386,19 @@
     var tObs = obsEnd(o).getTime(), last = vb.hours[vb.hours.length - 1];
     var tM = new Date(last.t).getTime();
     if (last.temp == null || Date.now() - tM > 45 * 60000 || tM - tObs < 25 * 60000) { return null; }
-    var m0 = null, best = 1e12;
+    /* el METAR da grados enteros: se promedian varias lecturas para que un salto de redondeo (6 → 5) no
+       se tome por un cambio real de 1° */
+    var s0 = 0, n0 = 0, s1 = 0, n1 = 0;
     for (var q = 0; q < vb.hours.length; q++) {
-      var dq = Math.abs(new Date(vb.hours[q].t).getTime() - tObs);
-      if (vb.hours[q].temp != null && dq <= 20 * 60000 && dq < best) { best = dq; m0 = vb.hours[q].temp; }
+      var tq = new Date(vb.hours[q].t).getTime(), vq = vb.hours[q].temp;
+      if (vq == null) { continue; }
+      if (Math.abs(tq - tObs) <= 35 * 60000) { s0 += vq; n0++; }
+      if (tM - tq <= 35 * 60000) { s1 += vq; n1++; }
     }
-    if (m0 == null) { return null; }
-    var L = (tM - tObs) / 3600000, hl = new Date(tM).getHours(), noche = (hl >= 19 || hl < 8) ? 1 : 0, dm = last.temp - m0, c = ia.coef;
+    if (!n0 || !n1) { return null; }
+    var m0 = s0 / n0;
+    var L = (tM - tObs) / 3600000, hl = new Date(tM).getHours(), noche = (hl >= 19 || hl < 8) ? 1 : 0, dm = s1 / n1 - m0, c = ia.coef;
+    if (Math.abs(dm) < 1.01 && L < 1) { dm = dm / 2; }
     var dv = c[0] * dm + c[1] * dm * noche + c[2] * L * noche + c[3] * L * (1 - noche);
     dv = Math.max(-6, Math.min(6, dv));
     if (Math.abs(dv) < 0.1) { return null; }
