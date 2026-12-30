@@ -412,6 +412,8 @@
       var cc = cur.cloud_cover != null ? cur.cloud_cover : (h.cloud_cover ? h.cloud_cover[hourIndex(h, cur)] : 50);
       cur.weather_code = cc < 20 ? 0 : (cc < 50 ? 1 : (cc < 85 ? 2 : 3));
       cur._fogSrc = 'sin';
+    } else if ((c === 45 || c === 48) && v.mist && !v.fog) {
+      cur._fogSrc = 'neblina';
     } else if (v.fog && c !== 45 && c !== 48 && c < 51) {
       cur.weather_code = 45;
       cur._fogSrc = 'con';
@@ -431,7 +433,7 @@
     $('temp').innerHTML = tempHtml(cur.temperature_2m);
     setTempSource(null);
     $('bigicon').innerHTML = svgIcon(w.kind);
-    $('cond').textContent = w.label;
+    $('cond').textContent = cur._fogSrc === 'neblina' ? 'Neblina' : w.label;
     $('range').textContent = 'Sensación ' + T1(cur.apparent_temperature) + '° · Máx ' +
       T1(dl.temperature_2m_max[0]) + '° · Mín ' + T1(dl.temperature_2m_min[0]) + '°';
 
