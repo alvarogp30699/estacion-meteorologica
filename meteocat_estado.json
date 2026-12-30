@@ -1,6 +1,6 @@
 {
  "mes": "2026-12",
- "xema": 547,
+ "xema": 550,
  "pred": 92,
  "ultima_pred": "2026-12-29T09:45:45+00:00",
  "estacion": {
@@ -20,7 +20,7 @@
   "35": "rain",
   "50": "gust"
  },
- "ultima_xema": "2026-12-30T00:30:46+00:00",
+ "ultima_xema": "2026-12-30T01:01:01+00:00",
  "cerca": [
   {
    "codi": "XE",
@@ -103,7 +103,7 @@
    "lon": 0.98161
   }
  ],
- "ultima_sec": "2026-12-29",
+ "ultima_sec": "2026-12-30",
  "lags": [
   61,
   61,
@@ -137,5 +137,5 @@
   61
  ],
  "ultima_lectura": "2026-12-29T23:30:00+00:00",
- "consultas_sin_novedad": 1
+ "consultas_sin_novedad": 2
 }
