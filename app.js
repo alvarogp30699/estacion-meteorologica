@@ -400,6 +400,23 @@
     if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + (BIAS_SRC || String(STN.station || 'la estación').replace(' aeropuerto', '')) : ''; }
   }
 
+  /* Niebla: el modelo la pone a veces sin que la haya. Si el aeropuerto de Reus (METAR, cada 30 min) mide
+     buena visibilidad, se quita y se pone el cielo según las nubes; si mide niebla y el modelo no, se pone. */
+  function fogCheck(cur, h) {
+    if (cur._rawCode == null) { cur._rawCode = cur.weather_code; }
+    var c = cur._rawCode, v = isHome && EXTRAS && EXTRAS.visib;
+    cur.weather_code = c;
+    cur._fogSrc = null;
+    if (!v || !freshIso(v.t, 90)) { return; }
+    if ((c === 45 || c === 48) && !v.fog && !v.mist && v.km >= 5) {
+      var cc = cur.cloud_cover != null ? cur.cloud_cover : (h.cloud_cover ? h.cloud_cover[hourIndex(h, cur)] : 50);
+      cur.weather_code = cc < 20 ? 0 : (cc < 50 ? 1 : (cc < 85 ? 2 : 3));
+      cur._fogSrc = 'sin';
+    } else if (v.fog && c !== 45 && c !== 48 && c < 51) {
+      cur.weather_code = 45;
+      cur._fogSrc = 'con';
+    }
+  }
   function renderWeather(d) {
     try { applyBias(d); } catch (eB) { BIAS = null; }
     try { mosWind(d); } catch (eW) { MOS_W = false; }
@@ -407,6 +424,7 @@
     try { mosHourRainGust(d); } catch (eH) { /* nada */ }
     W = d;
     var cur = d.current, h = d.hourly, dl = d.daily;
+    try { fogCheck(cur, h); } catch (eF) { /* nada */ }
     var w = wmo(cur.weather_code, cur.is_day);
     var idx = hourIndex(h, cur);
 
@@ -1832,7 +1850,7 @@
   function loadExtras() {
     if (cfg.demo) { EXTRAS = demoExtras(); renderAir(); if (W) { renderSummary(); } return; }
     if (!cfg.extrasUrl) { return; }
-    getJSON(cfg.extrasUrl + '?t=' + Math.floor(Date.now() / 600000), function (x) { EXTRAS = x; renderAir(); if (W) { renderSummary(); } }, function () { /* se mantiene lo último */ });
+    getJSON(cfg.extrasUrl + '?t=' + Math.floor(Date.now() / 600000), function (x) { EXTRAS = x; renderAir(); if (W) { try { renderWeather(W); } catch (e) { renderSummary(); } } }, function () { /* se mantiene lo último */ });
   }
   function demoExtras() {
     var t = new Date(now().getTime() - 3600000), hs = [], fc = [];
