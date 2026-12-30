@@ -2,7 +2,12 @@
  "flags": [],
  "info": {
   "temp_pares": 208,
-  "temp_aprendiendo": "hacen falta ~10 días de horas comunes"
+  "temp_pares_cambrils": 3039,
+  "temp_z_cambrils": [
+   -0.4,
+   0.3,
+   0.4
+  ]
  },
- "updated": "2026-12-30T08:01:07+00:00"
+ "updated": "2026-12-30T08:16:00+00:00"
 }
