@@ -1,12 +1,12 @@
 {
- "updated": "2026-12-30T17:00:58+00:00",
+ "updated": "2026-12-30T18:00:06+00:00",
  "zone": "Prelitoral sur de Tarragona",
  "alerts": [
   {
    "level": "amarillo",
    "event": "Viento",
    "detail": "Rachas máximas: 70 km/h",
-   "description": "Rachas máximas: 70 km/h. Viento del noroeste.",
+   "description": "Rachas máximas: 70 km/h. Viento de componente oeste. En el prelitoral de Barcelona, el aviso afecta al sur de la zona.",
    "instruction": "Esté atento. Manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños moderados a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
    "headline": "Aviso de vientos de nivel amarillo. Prelitoral sur de Tarragona",
    "onset": "2026-12-31T06:00:00+01:00",
