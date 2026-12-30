@@ -51,6 +51,42 @@ def main():
     else:
         info["temp_aprendiendo"] = "hacen falta ~10 días de horas comunes"
 
+    # 1b) temperatura: Tarragona – Cambrils (2 años de datos abiertos de Meteocat), según la hora y el mes
+    try:
+        C = cargar(os.path.join("datos", "horas_cambrils.json"), {})
+        E = cargar("estaciones.json", {})
+        hist = {st["id"]: dict(map(tuple, st.get("hist") or [])) for st in E.get("stations", [])}
+        mes = ahora.month
+        por_hc = {}
+        for k, v in M.items():
+            c = C.get(k)
+            if not c or v.get("temp") is None or c.get("temp") is None:
+                continue
+            m_ = int(k[5:7])
+            if min(abs(m_ - mes), 12 - abs(m_ - mes)) > 1:  # mismo mes y los de al lado (cualquier año)
+                continue
+            por_hc.setdefault(k[11:13], []).append(v["temp"] - c["temp"])
+        # últimas 3 horas en punto con las dos estaciones (lectura de :30 = la última de cada hora)
+        xe, u6 = hist.get("XE") or {}, hist.get("U6") or {}
+        rec = sorted(t for t in xe if t in u6 and t[14:16] == "30")[-3:]
+        info["temp_pares_cambrils"] = sum(len(x) for x in por_hc.values())
+        if len(rec) == 3 and all(len(por_hc.get(t[11:13], [])) >= 30 for t in rec):
+            zs, difs = [], []
+            for t in rec:
+                xs = por_hc[t[11:13]]
+                mu = sum(xs) / len(xs)
+                sd = max(0.8, math.sqrt(sum((x - mu) ** 2 for x in xs) / len(xs)))
+                d = xe[t] - u6[t]
+                difs.append((d, mu))
+                zs.append((d - mu) / sd)
+            info["temp_z_cambrils"] = [round(z, 1) for z in zs]
+            info.pop("temp_aprendiendo", None)
+            if all(abs(z) > 4 for z in zs) and (all(z > 0 for z in zs) or all(z < 0 for z in zs)):
+                d, mu = difs[-1]
+                flags.append("Tarragona y Cambrils se separan de lo habitual: %+.1f° de diferencia (lo normal a esta hora es %+.1f°). Uno de los dos termómetros puede fallar." % (d, mu))
+    except Exception as e:
+        print("Comparación con Cambrils falló:", e)
+
     # 2) lluvia: Tarragona frente a Cambrils y Reus (días recientes)
     X = cargar("xema.json", {})
     O = cargar(os.path.join("datos", "meteocat_otras.json"), {})

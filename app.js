@@ -3830,7 +3830,7 @@
       r += stRow('Terremotos (EMSC/IGN)', xs ? true : null, xs ? xs.list.length + ' en 30 días' : 'sin datos', '');
     }
     if (MOS && (MOS.rain || MOS.gust)) { r += stRow('IA de lluvia y rachas', MOS_R || MOS_G ? true : null, (MOS_R ? 'lluvia' : '') + (MOS_R && MOS_G ? ' y ' : '') + (MOS_G ? 'rachas' : '') + (MOS_R || MOS_G ? ' activa' : 'sin aplicar')); }
-    if (CALIDAD && CALIDAD.info) { r += stRow('Detección de fallos', true, CALIDAD.info.temp_aprendiendo ? 'aprendiendo lo normal' : 'vigilando', CALIDAD.info.temp_pares ? CALIDAD.info.temp_pares + ' horas comparadas' : ''); }
+    if (CALIDAD && CALIDAD.info) { r += stRow('Detección de fallos', true, CALIDAD.info.temp_aprendiendo ? 'aprendiendo lo normal' : 'vigilando', (CALIDAD.info.temp_pares_cambrils || CALIDAD.info.temp_pares) ? ((CALIDAD.info.temp_pares_cambrils || 0) + (CALIDAD.info.temp_pares || 0)) + ' horas comparadas (Tarragona con Cambrils y Reus)' : ''); }
     if (MOS && MOS.hourly) { r += stRow('IA por horas', MOS_H || MOS_W ? true : null, (MOS_H ? 'temperatura' : '') + (MOS_H && MOS_W ? ' y ' : '') + (MOS_W ? 'viento' : '') + (MOS_H || MOS_W ? ' activa' : 'aprendiendo'), MOS.hourly.temp ? '' : Math.round((MOS.hourly.pairs || 0) / 24) + ' de ' + Math.round((MOS.hourly.need || 720) / 24) + ' días'); }
     var ke = cfg.keyExpiry || {};
     for (var kn in ke) { if (ke.hasOwnProperty(kn)) { var kd = Math.ceil((new Date(ke[kn] + 'T00:00:00').getTime() - Date.now()) / 86400000); r += stRow('Clave ' + kn, kd > 30 ? true : (kd > 0 ? null : false), 'caduca ' + ke[kn].split('-').reverse().join('/'), kd > 0 ? 'quedan ' + kd + ' días' : 'caducada'); } }
