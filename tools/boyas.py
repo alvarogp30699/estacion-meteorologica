@@ -92,6 +92,23 @@ def main():
     res = {"source": "ICATMAR (CC-BY-4.0)", "updated": ahora.replace(microsecond=0).isoformat(),
            "buoys": [una(c, n, la, lo, desde, pv.get(c, {})) for c, n, la, lo in BOYAS]}
     json.dump(res, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    # se guarda la historia por horas de cada boya (para que la IA del mar aprenda también lejos de Tarragona)
+    H = os.path.join("datos", "boyas_historia.json")
+    try:
+        hist = json.load(open(H, encoding="utf-8"))
+    except Exception:
+        hist = {}
+    lim = (ahora - timedelta(days=400)).strftime("%Y-%m-%dT%H")
+    for b in res["buoys"]:
+        h = hist.setdefault(b["id"], {})
+        if b.get("time") and b.get("temp") is not None:
+            h.setdefault(b["time"][:13], {})["t"] = b["temp"]
+        if b.get("wave_time") and b.get("wave_h") is not None:
+            h.setdefault(b["wave_time"][:13], {}).update({"h": b["wave_h"], "d": b.get("wave_dir"), "p": b.get("wave_t")})
+        hist[b["id"]] = {k: v for k, v in sorted(h.items()) if k >= lim}
+    os.makedirs("datos", exist_ok=True)
+    json.dump(hist, open(H, "w", encoding="utf-8"), separators=(",", ":"))
+    print("Historia de boyas:", {k: len(v) for k, v in hist.items()})
 
 
 if __name__ == "__main__":

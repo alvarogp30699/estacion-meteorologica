@@ -341,7 +341,7 @@ def main():
         _bo = json.load(open(os.path.join("datos", "horas_boya.json"), encoding="utf-8")).get("_relleno")
     except Exception:
         _bo = False
-    forzar = (_bo and ((prev.get("sea") or {}).get("sst") or {}).get("days", 0) < 30) or os.environ.get("MOS_FORZAR") == "1" or (_xa() and not prev.get("xa")) or "rain" not in prev or "gust" not in prev or "method" not in ((prev.get("metrics") or {}).get("max") or {})
+    forzar = (_bo and ((prev.get("sea") or {}).get("sst") or {}).get("days", 0) < 30) or os.environ.get("MOS_FORZAR") == "1" or (_xa() and not prev.get("xa")) or "rain" not in prev or "hsalou" not in prev or "gust" not in prev or "method" not in ((prev.get("metrics") or {}).get("max") or {})
     if not forzar and prev.get("trainedOn") == loc.date().isoformat():
         print("MOS ya entrenado hoy")
         return
@@ -537,6 +537,26 @@ def main():
         AM = json.load(open(os.path.join("datos", "horas_meteocat.json"), encoding="utf-8"))
     except Exception:
         AM = {}
+    # Salou: por horas también se aprende con la media de Tarragona y Cambrils (como la máxima y la mínima)
+    if archivo == "meteocat" and "media" in str(estacion):
+        try:
+            AC = json.load(open(os.path.join("datos", "horas_cambrils.json"), encoding="utf-8"))
+            A2, nm = {}, 0
+            for k, v in A.items():
+                c = AC.get(k)
+                if c:
+                    w = dict(v)
+                    for campo in ("temp", "wind", "gust"):
+                        if v.get(campo) is not None and c.get(campo) is not None:
+                            w[campo] = round((v[campo] + c[campo]) / 2, 2)
+                    A2[k] = w; nm += 1
+            if nm >= 24 * 60:
+                A = A2
+                res["hsalou"] = nm
+                print("IA por horas: se aprende con la media de Tarragona y Cambrils (", nm, "horas )")
+        except Exception as e:
+            print("IA por horas: sin Cambrils:", e)
+    res.setdefault("hsalou", 0)
     res["hourly"] = {"pairs": 0, "need": 24 * 30}
     # la lluvia por horas, siempre de Meteocat (el pluviómetro de Reus no registra)
     for que, campo, fuente in (("temp", "temp", A), ("wind", "wind", A), ("gust", "gust", A), ("rain", "rain", AM)):
