@@ -1,5 +1,17 @@
 {
- "updated": "2026-12-30T17:01:04+00:00",
+ "updated": "2026-12-31T08:31:00+00:00",
  "zone": "Tarragonès",
- "alerts": []
+ "alerts": [
+  {
+   "level": "amarillo",
+   "event": "Viento",
+   "detail": "Racha máxima > 72 km/h (20 m/s)",
+   "description": "El vent bufarà de component nord i oest.",
+   "onset": "2026-12-31T06:00:00+01:00",
+   "expires": "2026-12-31T18:00:00+01:00",
+   "source": "Meteocat",
+   "headline": "",
+   "instruction": ""
+  }
+ ]
 }
