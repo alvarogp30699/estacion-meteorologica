@@ -58,6 +58,12 @@ def detalle(info):
     return d[:90]
 
 
+def es_zona(x, zonas):
+    """La zona como palabra completa: «Litoral sur» no debe coincidir con «Prelitoral sur»."""
+    x = norm(x)
+    return any(re.search(r"(^|[^a-z])" + re.escape(z) + r"($|[^a-z])", x) for z in zonas)
+
+
 def extraer(feed, ahora):
     zonas = [norm(z) for z in ZONAS]
     sustituidos = set()
@@ -76,7 +82,7 @@ def extraer(feed, ahora):
             if not str(info.get("language", "")).lower().startswith("es"):
                 continue
             areas = [ar.get("areaDesc", "") for ar in info.get("area") or []]
-            if not any(any(z in norm(x) for z in zonas) for x in areas):
+            if not any(es_zona(x, zonas) for x in areas):
                 continue
             lv = nivel(info)
             if not lv:
@@ -93,7 +99,7 @@ def extraer(feed, ahora):
                 "instruction": (info.get("instruction") or "").strip()[:500],
                 "headline": (info.get("headline") or "").strip()[:200],
                 "onset": info.get("onset") or info.get("effective"), "expires": info["expires"],
-                "zone": next((x for x in areas if any(z in norm(x) for z in zonas)), areas[0] if areas else ""),
+                "zone": next((x for x in areas if es_zona(x, zonas)), areas[0] if areas else ""),
             }))
     vistos, avisos = set(), []
     for ident, av in candidatos:

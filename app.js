@@ -1688,7 +1688,17 @@
     var a = activeAlerts()[0];
     $('hours-alert').className = 'ha';
     if (!a || !hourCols.length) { wrap.className = ''; return; }
-    var on = new Date(a.onset), ex = roundEnd(new Date(a.expires)), first = -1, last = -1;
+    var on = new Date(a.onset), ex = roundEnd(new Date(a.expires)), first = -1, last = -1, al = activeAlerts(), tipos = [a.event];
+    /* avisos del mismo nivel que se solapan o siguen (p. ej. viento hasta las 18 h y costeros hasta las 6 h) → una sola franja */
+    for (var g = 0, cambia = true; cambia; g++) {
+      cambia = false;
+      for (var q = 0; q < al.length; q++) {
+        var aq = al[q], oq = new Date(aq.onset), eq = roundEnd(new Date(aq.expires));
+        if (aq.level === a.level && oq <= ex && eq > on && (eq > ex || oq < on)) { if (eq > ex) { ex = eq; } if (oq < on) { on = oq; } cambia = true; }
+        if (aq.level === a.level && oq <= ex && eq > on && tipos.indexOf(aq.event) < 0) { tipos.push(aq.event); }
+      }
+      if (g > 10) { break; }
+    }
     for (var k = 0; k < hourCols.length; k++) {
       if (hourCols[k].start < ex && hourCols[k].end > on) { if (first < 0) { first = k; } last = k; }
     }
@@ -1701,7 +1711,9 @@
     wrap.className = 'band';
     var hb = $('hours-alert');
     hb.className = 'ha ' + a.level;
-    hb.textContent = LEVEL_NAME[a.level] + ' ' + (on > now() ? 'de ' + pad(on.getHours()) + ' a ' + pad(ex.getHours()) + ' h' : 'hasta las ' + pad(ex.getHours()) + ' h');
+    var manana = ex.toDateString() !== now().toDateString() ? (ex.getHours() === 0 ? '' : ' de mañana') : '';
+    hb.textContent = (tipos.length > 1 ? LEVEL_NAME[a.level].replace('Aviso ', 'Avisos ') + 's' : LEVEL_NAME[a.level]) + ' ' + (on > now() ? 'de ' + pad(on.getHours()) + ' a ' + pad(ex.getHours()) + ' h' + manana : 'hasta las ' + pad(ex.getHours()) + ' h' + manana);
+    hb.title = tipos.join(' · ');
   }
 
   function renderDays(dl) {
@@ -2250,10 +2262,15 @@
     if (!map || !BOYAS) { return; }
     if (boyLayer) { map.removeLayer(boyLayer); }
     boyLayer = L.layerGroup();
+    var puestas = [];
     for (var i = 0; i < BOYAS.length; i++) {
       (function (x) {
         var ok = boyaFresh(x.time) && x.temp != null, okw = boyaFresh(x.wave_time) && x.wave_h != null;
         if (!ok && !okw) { return; }
+        /* al alejar el mapa no se pisan entre ellas */
+        var pt = map.latLngToLayerPoint([x.lat, x.lon]);
+        for (var j = 0; j < puestas.length; j++) { if (Math.abs(puestas[j].x - pt.x) < 90 && Math.abs(puestas[j].y - pt.y) < 26) { return; } }
+        puestas.push(pt);
         var html = '<div class="buoy"><span>🌊</span>' + (ok ? '<b>' + fmtNum(x.temp, 1) + '°</b>' : '') + (okw ? '<i>' + fmtNum(x.wave_h, 1) + ' m</i>' : '') + '</div>';
         var m = L.marker([x.lat, x.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: html }), keyboard: false, zIndexOffset: 400 });
         var t = ok ? x.time : x.wave_time;
@@ -2265,22 +2282,31 @@
     }
     boyLayer.addTo(map);
   }
-  function drawStations() {
+  function drawStations(soloMarcas) {
     if (!map) { return; }
     if (stnLayer) { map.removeLayer(stnLayer); stnLayer = null; }
     var b = $('stn-btn');
     if (b) { b.style.display = ESTS && ESTS.stations && ESTS.stations.length ? '' : 'none'; b.className = stnOn ? 'on' : ''; }
     if (!stnOn || !ESTS || !ESTS.stations) { return; }
-    if (!userMoved && map.getZoom() !== viewZoom()) { programmatic = true; map.setView([cfg.lat, cfg.lon], viewZoom(), { animate: false }); programmatic = false; }
+    if (!soloMarcas && !userMoved && map.getZoom() !== viewZoom()) { programmatic = true; map.setView([cfg.lat, cfg.lon], viewZoom(), { animate: false }); programmatic = false; drawBuoys(); }
+    if (stnLayer) { map.removeLayer(stnLayer); stnLayer = null; }
     stnLayer = L.layerGroup();
-    for (var i = 0; i < ESTS.stations.length; i++) {
+    /* toda Cataluña: primero las más cercanas; si al alejar el mapa se pisan, solo se pinta la que no tapa a otra */
+    var here = { lat: cfg.lat, lon: cfg.lon }, lst = ESTS.stations.slice(0), puestas = [];
+    for (var bq = 0; BOYAS && bq < BOYAS.length; bq++) { if (boyaFresh(BOYAS[bq].time) || boyaFresh(BOYAS[bq].wave_time)) { var pb = map.latLngToLayerPoint([BOYAS[bq].lat, BOYAS[bq].lon]); puestas.push({ x: pb.x + 15, y: pb.y }); } }
+    lst.sort(function (a, b) { return kmBetween(here, a) - kmBetween(here, b); });
+    for (var i = 0; i < lst.length; i++) {
+      var pt = map.latLngToLayerPoint([lst[i].lat, lst[i].lon]), choca = false;
+      for (var j = 0; j < puestas.length; j++) { if (Math.abs(puestas[j].x - pt.x) < 82 && Math.abs(puestas[j].y - pt.y) < 28) { choca = true; break; } }
+      if (choca) { continue; }
+      puestas.push(pt);
       (function (s) {
         var old = Date.now() - new Date(s.t).getTime() > 3 * 3600000;
         var html = '<div class="stn' + (old ? ' old' : '') + '" style="background:' + tempBg(s.temp) + '"><b>' + T1(s.temp) + '°</b>' + (s.rain_today >= 0.1 ? '<i>💧' + fmtNum(s.rain_today, 1) + '</i>' : '') + '</div>';
         var m = L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: html }), keyboard: false, zIndexOffset: 500 });
         m.on('click', function (ev) { if (ev.originalEvent && ev.originalEvent.stopPropagation) { ev.originalEvent.stopPropagation(); } L.DomEvent.stop(ev); openStation(s); });
         stnLayer.addLayer(m);
-      })(ESTS.stations[i]);
+      })(lst[i]);
     }
     stnLayer.addTo(map);
   }
@@ -2360,6 +2386,7 @@
     var b = $('stn-btn');
     if (!b) { return; }
     try { stnOn = localStorage.getItem('estacion-estaciones') === '1'; } catch (e) { stnOn = false; }
+    if (map) { map.on('zoomend', function () { if (programmatic) { return; } if (stnOn) { drawStations(true); } drawBuoys(); }); }
     b.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } stnOn = !stnOn; try { localStorage.setItem('estacion-estaciones', stnOn ? '1' : '0'); } catch (e) { /* nada */ } userMoved = false; drawStations(); fixMapSize(); };
     drawStations();
   }
@@ -2371,7 +2398,7 @@
     fa.push(['Lluvia hoy', fmtNum(s.rain_today || 0, 1) + ' mm', '']);
     if (s.pres != null) { fa.push(['Presión', Math.round(s.pres) + ' hPa', '']); }
     if (s.rad != null) { fa.push(['Radiación solar', Math.round(s.rad) + ' W/m²', 'hoy ' + fmtNum(s.rad_today || 0, 1) + ' MJ/m²']); }
-    showPanel(iconSvg('<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>', tempCol(s.temp)), esc(s.name), 'a ' + Math.round(s.km) + ' km · ' + hhmm(t),
+    showPanel(iconSvg('<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>', tempCol(s.temp)), esc(s.name), 'a ' + Math.round(kmBetween({ lat: cfg.lat, lon: cfg.lon }, s)) + ' km · ' + hhmm(t),
       factsHtml(fa) + stationsTableHtml(s.id) + '<div class="ch-sub">Meteocat (XEMA) · datos abiertos de la Generalitat, con 1–2 h de retraso</div>');
   }
   function stationsTableHtml(sel) {

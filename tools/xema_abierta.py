@@ -175,8 +175,10 @@ try:
         x = _m.sin(r(c - a) / 2) ** 2 + _m.cos(r(a)) * _m.cos(r(c)) * _m.sin(r(d - b) / 2) ** 2
         return 6371 * 2 * _m.asin(_m.sqrt(x))
     ya = {c["codi"] for c in lista}
-    for e in cargar(os.path.join("datos", "region", "estaciones.json"), []):
+    # provincia de Tarragona y, además, toda Cataluña (las de la IA de Cataluña)
+    for e in cargar(os.path.join("datos", "region", "estaciones.json"), []) + cargar(os.path.join("datos", "region_cat", "estaciones.json"), []):
         if e["id"] not in ya:
+            ya.add(e["id"])
             lista.append({"codi": e["id"], "nom": e["name"], "lat": e["lat"], "lon": e["lon"], "alt": e.get("alt"),
                           "km": round(_km(41.0765, 1.1414, e["lat"], e["lon"]), 1)})
 except Exception as e_:
@@ -186,9 +188,17 @@ if lista:
     medianoche = datetime.combine(ahora.astimezone(TZ).date(), datetime.min.time(), TZ).astimezone(timezone.utc)
     desde = min(medianoche, ahora - timedelta(hours=27)).strftime("%Y-%m-%dT%H:%M:%S")
     try:
-        d = leer({"$select": "codi_estacio, codi_variable, data_lectura, valor_lectura",
-                  "$where": "codi_estacio in(%s) AND data_lectura >= '%s' AND codi_variable in(%s)" % (codis, desde, ",".join("'%s'" % c for c in VAR)),
-                  "$order": "data_lectura", "$limit": 50000}, 120)
+        # por grupos de 40 estaciones (el límite de filas por consulta no da para todas a la vez)
+        d = []
+        for g0 in range(0, len(lista), 40):
+            cg = ",".join("'%s'" % c["codi"] for c in lista[g0:g0 + 40])
+            try:
+                d += leer({"$select": "codi_estacio, codi_variable, data_lectura, valor_lectura",
+                           "$where": "codi_estacio in(%s) AND data_lectura >= '%s' AND codi_variable in(%s)" % (cg, desde, ",".join("'%s'" % c for c in VAR)),
+                           "$order": "data_lectura", "$limit": 50000}, 120)
+            except Exception as e_g:
+                print("  grupo de estaciones", g0, "falló:", e_g)
+        d.sort(key=lambda r: r["data_lectura"])
         por = {}
         for r in d:
             c, campo = r["codi_estacio"], VAR.get(str(r["codi_variable"]))
@@ -236,7 +246,7 @@ if lista:
             sal.append(o)
         guardar(OUT, {"updated": ahora.isoformat(timespec="seconds"), "stations": sal,
                       "source": "Meteocat (XEMA, datos abiertos de la Generalitat)"})
-        print("Estaciones en directo:", ", ".join("%s %s° (%s)" % (o["id"], o.get("temp"), o["t"][11:16]) for o in sal))
+        print("Estaciones en directo: %d de %d" % (len(sal), len(lista)), ", ".join("%s %s°" % (o["id"], o.get("temp")) for o in sal[:12]))
         # Tarragona más nueva que la consulta con clave → se pone al día xema.json
         xe = next((o for o in sal if o["id"] == "XE"), None)
         X = cargar("xema.json", {})
