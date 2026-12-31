@@ -94,7 +94,7 @@ def guardar_por_mes(carpeta, datos, solo_meses=None):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.date()
 est = cargar(os.path.join(D, "estado.json"), {})
-if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("vars_v") == 2:
+if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("vars_v") == 2 and est.get("gust_v") == 1:
     print("IA provincial: ya hecha hoy")
     sys.exit(0)
 
@@ -228,7 +228,7 @@ hechos, meses_tocados, fallos = 0, set(), 0
 # ese tiempo se dedica a descargar más lotes
 try:
     _pr = json.load(open(OUT, encoding="utf-8"))
-    entrenada_hoy = _pr.get("trainedOn") == hoy.isoformat() and bool(_pr.get("metrics")) and bool(_pr.get("days"))
+    entrenada_hoy = _pr.get("trainedOn") == hoy.isoformat() and bool(_pr.get("metrics")) and bool(_pr.get("days")) and est.get("gust_v") == 1
 except Exception:
     entrenada_hoy = False
 saltar = entrenada_hoy and len(cola) > 3
@@ -275,9 +275,19 @@ if saltar:
 EST_INFO = {e["id"]: e for e in ests}
 
 
+def rachas(fila):
+    """Racha máxima de cada modelo. El archivo de ECMWF no trae rachas: se rellena con la media de los otros."""
+    v = [fila[m][6] if len(fila[m]) > 6 else None for m in MODELOS]
+    ok = [x for x in v if x is not None]
+    if len(ok) < 2:
+        return None
+    med = sum(ok) / len(ok)
+    return [med if x is None else x for x in v]
+
+
 def rasgos(e, fila, que, d_):
     j = {"max": 0, "min": 1, "gust": 6}[que]
-    vals = [fila[m][j] for m in MODELOS]
+    vals = rachas(fila) if que == "gust" else [fila[m][j] for m in MODELOS]
     med = sum(vals) / len(vals)
     otros = [fila[m] for m in MODELOS]
     cl = sum(o[2] or 0 for o in otros) / 4
@@ -301,7 +311,7 @@ for i, dd in PREV.items():
         if not o or any(m not in fila for m in MODELOS):
             continue
         for que, j in QUE:
-            if que == "gust" and any(len(fila[m]) < 7 or fila[m][6] is None for m in MODELOS):
+            if que == "gust" and rachas(fila) is None:
                 continue
             if len(o) > j and o[j] is not None:
                 filas[que].append((d_ + "|" + i, rasgos(e, fila, que, d_), o[j]))
@@ -317,7 +327,7 @@ if n_dias >= 120:
         if len(pru) < 200:
             continue
         # el mejor modelo solo (en el periodo de entrenamiento)
-        errs = {m: mae([f[1][k] for f in ent], [f[2] for f in ent]) for k, m in enumerate(MODELOS)}
+        errs = {m: mae([f[1][k] for f in ent], [f[2] for f in ent]) for k, m in enumerate(MODELOS) if not (que == "gust" and m.startswith("ecmwf"))}
         mejor = min(errs, key=errs.get)
         k = MODELOS.index(mejor)
         base = mae([f[1][k] for f in pru], [f[2] for f in pru])
@@ -370,10 +380,10 @@ if modelos_ok:  # la previsión de los próximos días se hace siempre (son poca
                     continue
                 o = {}
                 for que, j in (("max", 0), ("min", 1), ("gust", 6)):
-                    if que not in modelos_ok or (j == 6 and any(len(fila[m]) < 7 or fila[m][6] is None for m in MODELOS)):
+                    if que not in modelos_ok or (j == 6 and rachas(fila) is None):
                         continue
                     fn, usar = modelos_ok[que]
-                    crudo = sum(fila[m][j] for m in MODELOS) / 4
+                    crudo = sum(rachas(fila)) / 4 if j == 6 else sum(fila[m][j] for m in MODELOS) / 4
                     ia = fn(rasgos(EST_INFO[i], fila, que, d_)) if usar else crudo
                     o[que] = [round(ia, 1), round(crudo, 1)]
                 dias.setdefault(d_, {})[i] = o
@@ -412,6 +422,7 @@ if modelos_ok:  # la previsión de los próximos días se hace siempre (son poca
     print("Verificación real de la IA provincial:", live)
     est["completo"] = not cola
     est["dia"] = hoy.isoformat()
+    est["gust_v"] = 1
 guardar(os.path.join(D, "estado.json"), est)
 if res["metrics"] or not os.path.exists(OUT):
     guardar(OUT, res)
