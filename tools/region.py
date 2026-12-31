@@ -228,7 +228,7 @@ hechos, meses_tocados, fallos = 0, set(), 0
 # ese tiempo se dedica a descargar más lotes
 try:
     _pr = json.load(open(OUT, encoding="utf-8"))
-    entrenada_hoy = _pr.get("trainedOn") == hoy.isoformat() and bool(_pr.get("metrics"))
+    entrenada_hoy = _pr.get("trainedOn") == hoy.isoformat() and bool(_pr.get("metrics")) and bool(_pr.get("days"))
 except Exception:
     entrenada_hoy = False
 saltar = entrenada_hoy and len(cola) > 3
@@ -353,7 +353,7 @@ else:
     print("IA provincial: aprendiendo (faltan días de previsiones archivadas)")
 
 # ---------------------------------------------------------------- 5) previsión de los próximos días
-if modelos_ok and time.time() - T0 < LIMITE_S + 120:
+if modelos_ok:  # la previsión de los próximos días se hace siempre (son pocas consultas)
     dias = {}
     for k in range(0, len(IDS), 20):
         ids = IDS[k:k + 20]
