@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""IA de la provincia de Tarragona (fase 1): una sola IA para todas las estaciones de Meteocat de la
+provincia, que aprende cómo fallan los 4 modelos en cada sitio según su altura, distancia al mar y
+posición, y corrige la máxima y la mínima de cada día → region.json (la app la aplica a cualquier lugar
+de la provincia que esté cerca de una estación).
+
+Datos (todo sin clave):
+- Medido: datos abiertos diarios de la XEMA (dataset 7bvh-jvq2): máxima (1001) y mínima (1002), en día UTC.
+- Estaciones: metadatos de la XEMA (yqwd-vj5e) + altura de Open-Meteo.
+- Previsto: archivo de previsiones de Open-Meteo (previous-runs, lo que se preveía el día anterior) de los
+  mismos 4 modelos que la IA de Salou, descargado por lotes (si se llega al límite diario, sigue mañana).
+
+Archivos en datos/region/: estaciones.json, obs/AAAA-MM.json, prev/AAAA-MM.json, estado.json.
+Una vez al día (o hasta completar la descarga inicial).
+"""
+import json, math, os, sys, time, urllib.parse, urllib.request
+from datetime import datetime, timedelta, timezone, date
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mos import elegir, mae, MODELOS, NOMBRE  # noqa: E402
+
+D = os.path.join("datos", "region")
+OUT = "region.json"
+UA = {"User-Agent": "Mozilla/5.0 (estacion-meteorologica, uso personal)"}
+INICIO = date(2024, 12, 1)
+VARS = ["temperature_2m", "cloud_cover", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m"]
+T0 = time.time()
+LIMITE_S = 8 * 60
+# costa de la provincia (Delta de l'Ebre → Cunit), para la distancia al mar
+COSTA = [(40.52, 0.51), (40.56, 0.66), (40.62, 0.75), (40.70, 0.87), (40.79, 0.75), (40.86, 0.80), (40.93, 0.88),
+         (41.00, 0.97), (41.05, 1.05), (41.07, 1.14), (41.08, 1.22), (41.11, 1.26), (41.12, 1.35), (41.15, 1.45),
+         (41.18, 1.55), (41.20, 1.65)]
+
+
+def leer(url, t=120):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=t) as r:
+        return json.load(r)
+
+
+def cargar(p, d):
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except Exception:
+        return d
+
+
+def guardar(p, o):
+    os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(o, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def km(a, b):
+    r = math.radians
+    x = math.sin(r(b[0] - a[0]) / 2) ** 2 + math.cos(r(a[0])) * math.cos(r(b[0])) * math.sin(r(b[1] - a[1]) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(x))
+
+
+def costa_km(lat, lon):
+    return min(km((lat, lon), c) for c in COSTA)
+
+
+def socrata(ds, p):
+    return leer("https://analisi.transparenciacatalunya.cat/resource/%s.json?%s" % (ds, urllib.parse.urlencode(p)))
+
+
+def por_mes(carpeta):
+    """{codi: {fecha: valor}} uniendo los ficheros por mes"""
+    out = {}
+    if not os.path.isdir(carpeta):
+        return out
+    for f in sorted(os.listdir(carpeta)):
+        for c, dd in cargar(os.path.join(carpeta, f), {}).items():
+            out.setdefault(c, {}).update(dd)
+    return out
+
+
+def guardar_por_mes(carpeta, datos, solo_meses=None):
+    meses = {}
+    for c, dd in datos.items():
+        for d_, v in dd.items():
+            meses.setdefault(d_[:7], {}).setdefault(c, {})[d_] = v
+    for m, v in meses.items():
+        if solo_meses is None or m in solo_meses:
+            guardar(os.path.join(carpeta, m + ".json"), v)
+
+
+ahora = datetime.now(timezone.utc)
+hoy = ahora.date()
+est = cargar(os.path.join(D, "estado.json"), {})
+if est.get("dia") == hoy.isoformat() and est.get("completo"):
+    print("IA provincial: ya hecha hoy")
+    sys.exit(0)
+
+# ---------------------------------------------------------------- 1) estaciones
+EP = os.path.join(D, "estaciones.json")
+ests = cargar(EP, [])
+if not ests or est.get("estaciones") != hoy.strftime("%Y-%m"):
+    d = socrata("yqwd-vj5e", {"$where": "nom_provincia='Tarragona' AND nom_estat_ema='Operativa'", "$limit": 200})
+    ests = [{"id": r["codi_estacio"], "name": r["nom_estacio"], "lat": float(r["latitud"]), "lon": float(r["longitud"]),
+             "comarca": r.get("nom_comarca")} for r in d]
+    try:
+        q = urllib.parse.urlencode({"latitude": ",".join(str(e["lat"]) for e in ests), "longitude": ",".join(str(e["lon"]) for e in ests)})
+        alts = leer("https://api.open-meteo.com/v1/elevation?" + q)["elevation"]
+        for e, a in zip(ests, alts):
+            e["alt"] = round(a)
+    except Exception as e_:
+        print("Alturas: falló", e_)
+    for e in ests:
+        e["coast"] = round(costa_km(e["lat"], e["lon"]), 1)
+    guardar(EP, ests)
+    est["estaciones"] = hoy.strftime("%Y-%m")
+print("Estaciones de la provincia:", len(ests))
+IDS = [e["id"] for e in ests]
+
+# ---------------------------------------------------------------- 2) medido (máx/mín diaria)
+OBS = por_mes(os.path.join(D, "obs"))
+desde = INICIO if not est.get("obs_ok") else hoy - timedelta(days=12)
+nuevos = 0
+try:
+    for var, pos in (("1001", 0), ("1002", 1)):
+        off = 0
+        while True:
+            d = socrata("7bvh-jvq2", {"$select": "codi_estacio, data_lectura, valor",
+                                      "$where": "codi_variable='%s' AND data_lectura >= '%sT00:00:00' AND codi_estacio in(%s)" % (var, desde.isoformat(), ",".join("'%s'" % i for i in IDS)),
+                                      "$order": "data_lectura", "$limit": 50000, "$offset": off})
+            for r in d:
+                f = OBS.setdefault(r["codi_estacio"], {}).setdefault(r["data_lectura"][:10], [None, None])
+                f[pos] = float(r["valor"]); nuevos += 1
+            if len(d) < 50000:
+                break
+            off += 50000
+    guardar_por_mes(os.path.join(D, "obs"), OBS, None if not est.get("obs_ok") else {desde.strftime("%Y-%m"), hoy.strftime("%Y-%m")})
+    est["obs_ok"] = True
+    print("Medido: %d lecturas nuevas · %d estaciones con datos" % (nuevos, len(OBS)))
+except Exception as e:
+    print("Medido: falló", e)
+
+
+# ---------------------------------------------------------------- 3) archivo de previsiones por lotes
+def diarias(h, sufijo, n_loc):
+    """lista (por estación) de {fecha: {modelo: [tmax, tmin, nubes, hr, u, v]}} desde horas UTC"""
+    out = []
+    for loc in range(n_loc):
+        hh = h[loc]["hourly"] if isinstance(h, list) else h["hourly"]
+        por = {}
+        for i, t in enumerate(hh["time"]):
+            dd = t[:10]
+            for m in MODELOS:
+                g = lambda n: (hh.get(n + sufijo + "_" + m) or [None] * (i + 1))[i]
+                ta = g("temperature_2m")
+                if ta is None:
+                    continue
+                s = por.setdefault(dd, {}).setdefault(m, {"t": [], "c": [], "h": [], "u": [], "v": []})
+                s["t"].append(ta)
+                for k, n in (("c", "cloud_cover"), ("h", "relative_humidity_2m")):
+                    x = g(n)
+                    if x is not None:
+                        s[k].append(x)
+                w, dr = g("wind_speed_10m"), g("wind_direction_10m")
+                if w is not None and dr is not None:
+                    s["u"].append(w * math.sin(math.radians(dr))); s["v"].append(w * math.cos(math.radians(dr)))
+        res = {}
+        for dd, mm in por.items():
+            fila = {}
+            for m, s in mm.items():
+                if len(s["t"]) < 20:
+                    continue
+                med = lambda xs: round(sum(xs) / len(xs), 1) if xs else None
+                fila[m] = [round(max(s["t"]), 1), round(min(s["t"]), 1), med(s["c"]), med(s["h"]), med(s["u"]), med(s["v"])]
+            if fila:
+                res[dd] = fila
+        out.append(res)
+    return out
+
+
+PREV = por_mes(os.path.join(D, "prev"))
+cola = est.get("cola")  # lotes pendientes: [inicio, fin, [ids]]
+if cola is None:
+    cola = []
+    a = INICIO
+    while a < hoy:
+        b = min(a + timedelta(days=60), hoy - timedelta(days=1))
+        for k in range(0, len(IDS), 10):
+            cola.append([a.isoformat(), b.isoformat(), IDS[k:k + 10]])
+        a = b + timedelta(days=1)
+# cada día: lo de los últimos días para todas
+if est.get("prev_dia") != hoy.isoformat():
+    a = (hoy - timedelta(days=4)).isoformat()
+    for k in range(0, len(IDS), 20):
+        cola.insert(0, [a, (hoy - timedelta(days=1)).isoformat(), IDS[k:k + 20]])
+    est["prev_dia"] = hoy.isoformat()
+pos = {e["id"]: e for e in ests}
+hechos, meses_tocados = 0, set()
+while cola and time.time() - T0 < LIMITE_S:
+    a, b, ids = cola[0]
+    q = {"latitude": ",".join(str(pos[i]["lat"]) for i in ids if i in pos), "longitude": ",".join(str(pos[i]["lon"]) for i in ids if i in pos),
+         "hourly": ",".join(v + "_previous_day1" for v in VARS), "models": ",".join(MODELOS), "timezone": "GMT",
+         "start_date": a, "end_date": b}
+    ids = [i for i in ids if i in pos]
+    try:
+        h = leer("https://previous-runs-api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q), 180)
+    except Exception as e:
+        print("Archivo de previsiones: se sigue otro día (%s)" % e)
+        break
+    for i, dd in zip(ids, diarias(h, "_previous_day1", len(ids))):
+        PREV.setdefault(i, {}).update(dd)
+        meses_tocados.update(k[:7] for k in dd)
+    cola.pop(0)
+    hechos += 1
+    time.sleep(1)
+if meses_tocados:
+    guardar_por_mes(os.path.join(D, "prev"), PREV, meses_tocados)
+est["cola"] = cola
+print("Archivo de previsiones: %d lotes hechos, %d pendientes" % (hechos, len(cola)))
+
+# ---------------------------------------------------------------- 4) entrenar
+EST_INFO = {e["id"]: e for e in ests}
+
+
+def rasgos(e, fila, que, d_):
+    j = 0 if que == "max" else 1
+    vals = [fila[m][j] for m in MODELOS]
+    med = sum(vals) / len(vals)
+    otros = [fila[m] for m in MODELOS]
+    cl = sum(o[2] or 0 for o in otros) / 4
+    hr = sum(o[3] or 0 for o in otros) / 4
+    u = sum(o[4] or 0 for o in otros) / 4
+    v = sum(o[5] or 0 for o in otros) / 4
+    doy = date.fromisoformat(d_).timetuple().tm_yday
+    alt, co = e.get("alt", 100) / 100.0, min(e.get("coast", 20), 80) / 10.0
+    return vals + [med, cl, hr, u, v, alt, co, e["lat"], e["lon"], med * alt, med * co, u * co, v * co, cl * co,
+                   math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)]
+
+
+res = {"updated": ahora.isoformat(timespec="seconds"), "stations": [], "metrics": {}, "pending_batches": len(cola)}
+filas = {"max": [], "min": []}
+for i, dd in PREV.items():
+    e = EST_INFO.get(i)
+    if not e:
+        continue
+    for d_, fila in dd.items():
+        o = (OBS.get(i) or {}).get(d_)
+        if not o or any(m not in fila for m in MODELOS):
+            continue
+        for que, j in (("max", 0), ("min", 1)):
+            if o[j] is not None:
+                filas[que].append((d_ + "|" + i, rasgos(e, fila, que, d_), o[j]))
+n_dias = len({f[0][:10] for f in filas["max"]})
+print("IA provincial: %d pares estación-día (%d días)" % (len(filas["max"]), n_dias))
+modelos_ok = {}
+if n_dias >= 120:
+    corte = (hoy - timedelta(days=60)).isoformat()
+    for que in ("max", "min"):
+        F = sorted(filas[que])
+        ent = [f for f in F if f[0][:10] < corte]
+        pru = [f for f in F if f[0][:10] >= corte]
+        if len(pru) < 200:
+            continue
+        # el mejor modelo solo (en el periodo de entrenamiento)
+        errs = {m: mae([f[1][k] for f in ent], [f[2] for f in ent]) for k, m in enumerate(MODELOS)}
+        mejor = min(errs, key=errs.get)
+        k = MODELOS.index(mejor)
+        base = mae([f[1][k] for f in pru], [f[2] for f in pru])
+        fn, metodo, e_ia, _ = elegir(ent, pru, F)
+        # ¿sirve en sitios que no ha visto? se prueba quitando 1 de cada 5 estaciones
+        ocultas = set(IDS[::5])
+        ent2 = [f for f in ent if f[0][11:] not in ocultas]
+        pru2 = [f for f in pru if f[0][11:] in ocultas]
+        e_new = None
+        if len(pru2) >= 50:
+            fn2, _, e_new, _ = elegir(ent2, pru2, ent2 + [f for f in pru if f[0][11:] not in ocultas])
+        base2 = mae([f[1][k] for f in pru2], [f[2] for f in pru2]) if pru2 else None
+        # por estación
+        por_est = {}
+        for f in pru:
+            s = por_est.setdefault(f[0][11:], [0, 0.0, 0.0])
+            s[0] += 1; s[1] += abs(f[1][k] - f[2]); s[2] += abs(fn(f[1]) - f[2])
+        mejora = sum(1 for s in por_est.values() if s[2] < s[1])
+        res["metrics"][que] = {"best": NOMBRE[mejor], "mae_best": round(base, 2), "mae_ia": round(e_ia, 2), "method": metodo,
+                               "unseen_mae_best": None if base2 is None else round(base2, 2), "unseen_mae_ia": None if e_new is None else round(e_new, 2),
+                               "stations_better": mejora, "stations": len(por_est), "test_days": 60, "use": e_ia < base}
+        modelos_ok[que] = (fn, e_ia < base)
+        for sid, s in por_est.items():
+            pe = next((x for x in res["stations"] if x["id"] == sid), None)
+            if pe is None:
+                e = EST_INFO[sid]
+                pe = {"id": sid, "name": e["name"], "lat": e["lat"], "lon": e["lon"], "alt": e.get("alt"), "coast": e.get("coast")}
+                res["stations"].append(pe)
+            pe[que] = [round(s[1] / s[0], 2), round(s[2] / s[0], 2)]
+        print("IA provincial %s: mejor modelo %s ±%.2f → IA ±%.2f (%s) · sitios no vistos %s → %s · mejora en %d de %d estaciones"
+              % (que, NOMBRE[mejor], base, e_ia, metodo, base2 and round(base2, 2), e_new and round(e_new, 2), mejora, len(por_est)))
+else:
+    print("IA provincial: aprendiendo (faltan días de previsiones archivadas)")
+
+# ---------------------------------------------------------------- 5) previsión de los próximos días
+if modelos_ok and time.time() - T0 < LIMITE_S + 120:
+    dias = {}
+    for k in range(0, len(IDS), 20):
+        ids = IDS[k:k + 20]
+        q = {"latitude": ",".join(str(pos[i]["lat"]) for i in ids), "longitude": ",".join(str(pos[i]["lon"]) for i in ids),
+             "hourly": ",".join(VARS), "models": ",".join(MODELOS), "timezone": "GMT", "forecast_days": 7}
+        try:
+            h = leer("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q))
+        except Exception as e:
+            print("Previsión actual: falló", e)
+            continue
+        for i, dd in zip(ids, diarias(h, "", len(ids))):
+            for d_, fila in dd.items():
+                if d_ < hoy.isoformat() or any(m not in fila for m in MODELOS):
+                    continue
+                o = {}
+                for que, j in (("max", 0), ("min", 1)):
+                    if que not in modelos_ok:
+                        continue
+                    fn, usar = modelos_ok[que]
+                    crudo = sum(fila[m][j] for m in MODELOS) / 4
+                    ia = fn(rasgos(EST_INFO[i], fila, que, d_)) if usar else crudo
+                    o[que] = [round(ia, 1), round(crudo, 1)]
+                dias.setdefault(d_, {})[i] = o
+    res["days"] = dias
+    est["completo"] = not cola
+    est["dia"] = hoy.isoformat()
+guardar(os.path.join(D, "estado.json"), est)
+if res["metrics"] or not os.path.exists(OUT):
+    guardar(OUT, res)
+print("IA provincial lista en %d s" % (time.time() - T0))
