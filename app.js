@@ -297,7 +297,7 @@
   function mosMap(d) {
     var h = d.hourly, raw = h._rawT, out = raw.slice(), i;
     MOS_ON = false;
-    REGION_ON = null;
+    REGION_ON = null; REGION_H_ON = false;
     if (!isHome) { try { regionMap(d, raw, out); } catch (eR) { REGION_ON = null; } return out; }
     if (!MOS || !MOS.use || !MOS.days || !d.daily) { return out; }
     var by = {};
@@ -338,12 +338,69 @@
   function loadRegion() {
     if (cfg.demo) { return; }
     getJSON('region.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION; REGION = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION = null; });
+    getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
     getJSON('region_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION_CAT; REGION_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_CAT = null; });
   }
   /* primero la IA de la provincia de Tarragona; si el lugar está fuera, la de Cataluña */
   function regionMap(d, raw, out) {
+    REGION_G = {};
     regionMapWith(REGION, 'IA provincial', d, raw, out);
     if (!REGION_ON) { regionMapWith(REGION_CAT, 'IA de Cataluña', d, raw, out); }
+    /* IA por horas de la provincia: la temperatura de cada hora (manda sobre el reparto de la máx/mín) */
+    var f = rhDelta('t');
+    if (f) {
+      var h = d.hourly, n = 0;
+      for (var i = 0; i < h.time.length; i++) { var dv = f(h.time[i]); if (dv != null) { out[i] = Math.round((raw[i] + dv) * 10) / 10; n++; } }
+      if (n) { REGION_H_ON = true; }
+    }
+  }
+  /* IA por horas de la provincia de Tarragona (region_h.json): diferencia IA − modelo de las 3 estaciones
+     más cercanas (a menos de 25 km; rachas a menos de 15 km), por cercanía. Devuelve f(horaLocal) → diferencia o null */
+  var REGION_H = null, REGION_G = {}, REGION_H_ON = false;
+  function rhDelta(que) {
+    var R = REGION_H;
+    if (isHome || !R || !R.stations || !R.start || !R.metrics || !R.metrics[que] || !R.metrics[que].use) { return null; }
+    var ests = (REGION && REGION.stations) || [], cerca = [], lim = que === 'g' ? 15 : 25;
+    for (var i = 0; i < ests.length; i++) {
+      var s = ests[i], st = R.stations[s.id];
+      if (!st || !st[que]) { continue; }
+      var dk = distKm(cfg.lat, cfg.lon, s.lat, s.lon);
+      if (dk <= lim) { cerca.push({ v: st[que], w: 1 / Math.max(1, dk * dk) }); }
+    }
+    if (!cerca.length) { return null; }
+    cerca.sort(function (a, b) { return b.w - a.w; });
+    cerca = cerca.slice(0, 3);
+    var t0 = new Date(R.start).getTime();
+    return function (tl) {
+      var k = Math.round((parseLocal(tl).getTime() - t0) / 3600000), sw = 0, sv = 0;
+      if (k < 0) { return null; }
+      for (var j = 0; j < cerca.length; j++) { var v = cerca[j].v[k]; if (v != null) { sv += cerca[j].w * v; sw += cerca[j].w; } }
+      return sw ? sv / sw : null;
+    };
+  }
+  /* después de los reinicios del viento y las rachas: rachas del día (IA provincial) y viento y rachas por horas */
+  function regionAfter(d) {
+    var h = d.hourly, dl = d.daily, i, k;
+    if (isHome || !h) { return; }
+    for (k in REGION_G) {
+      if (!REGION_G.hasOwnProperty(k)) { continue; }
+      var di = dl && dl.time ? dl.time.indexOf(k) : -1;
+      if (di >= 0 && dl.wind_gusts_10m_max && dl._rawG) { dl.wind_gusts_10m_max[di] = Math.round(dl._rawG[di] * REGION_G[k]); }
+      if (h._rawHG) { for (i = 0; i < h.time.length; i++) { if (String(h.time[i]).slice(0, 10) === k) { h.wind_gusts_10m[i] = Math.round(h._rawHG[i] * REGION_G[k]); } } }
+    }
+    var fw = rhDelta('w'), fg = rhDelta('g');
+    if (fw && h._rawW) { for (i = 0; i < h.time.length; i++) { var a = fw(h.time[i]); if (a != null) { h.wind_speed_10m[i] = Math.max(0, Math.round(h._rawW[i] + a)); REGION_H_ON = true; } } }
+    if (fg && h._rawHG) {
+      for (i = 0; i < h.time.length; i++) { var b = fg(h.time[i]); if (b != null) { h.wind_gusts_10m[i] = Math.max(0, Math.round(h._rawHG[i] + b)); REGION_H_ON = true; } }
+      /* la racha máxima de cada día, la mayor de sus horas corregidas */
+      if (dl && dl.wind_gusts_10m_max) {
+        for (var dj = 0; dj < dl.time.length; dj++) {
+          var mx = null;
+          for (i = 0; i < h.time.length; i++) { if (String(h.time[i]).slice(0, 10) === dl.time[dj] && fg(h.time[i]) != null) { mx = Math.max(mx == null ? 0 : mx, h.wind_gusts_10m[i]); } }
+          if (mx != null) { dl.wind_gusts_10m_max[dj] = mx; }
+        }
+      }
+    }
   }
   function regionMapWith(R, etiqueta, d, raw, out) {
     if (!R || !R.days || !R.stations || !d.daily) { return; }
@@ -378,9 +435,7 @@
           if (vg && vg.gust && vg.gust[1] > 5 && cerca[c].km <= 15) { var wg = 1 / Math.max(1, cerca[c].km * cerca[c].km); gr += wg * vg.gust[0] / vg.gust[1]; gw += wg; }
         }
         if (gw) {
-          var fg = Math.max(0.6, Math.min(1.3, gr / gw)), dgi = d.daily.time.indexOf(day);
-          if (dgi >= 0 && d.daily.wind_gusts_10m_max && d.daily._rawG) { d.daily.wind_gusts_10m_max[dgi] = Math.round(d.daily._rawG[dgi] * fg); }
-          if (h._rawHG) { for (j = 0; j < ix[day].length; j++) { h.wind_gusts_10m[ix[day][j]] = Math.round(h._rawHG[ix[day][j]] * fg); } }
+          REGION_G[day] = Math.max(0.6, Math.min(1.3, gr / gw));
           any = true;
         }
       }
@@ -468,7 +523,7 @@
       }
     }
     var el = $('bias');
-    if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + (BIAS_SRC || String(STN.station || 'la estación').replace(' aeropuerto', '')) : (REGION_ON ? ' · ' + REGION_ON.label + ' (' + REGION_ON.name + ', ' + Math.round(REGION_ON.km) + ' km)' : ''); }
+    if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + (BIAS_SRC || String(STN.station || 'la estación').replace(' aeropuerto', '')) : (REGION_ON ? ' · ' + REGION_ON.label + (REGION_H_ON ? ' por horas' : '') + ' (' + REGION_ON.name + ', ' + Math.round(REGION_ON.km) + ' km)' : (REGION_H_ON ? ' · IA provincial por horas' : '')); }
   }
 
   /* Niebla: el modelo la pone a veces sin que la haya. Si el aeropuerto de Reus (METAR, cada 30 min) mide
@@ -495,6 +550,7 @@
     try { mosWind(d); } catch (eW) { MOS_W = false; }
     try { mosRainGust(d); } catch (eG) { MOS_R = false; MOS_G = false; }
     try { mosHourRainGust(d); } catch (eH) { /* nada */ }
+    try { regionAfter(d); } catch (eRA) { /* nada */ }
     W = d;
     var cur = d.current, h = d.hourly, dl = d.daily;
     try { fogCheck(cur, h); } catch (eF) { /* nada */ }
@@ -4115,6 +4171,11 @@
       r += stRow('Mareógrafo Tarragona', xn && freshIso(xn.t, 180) ? true : null, xn ? agoTxt(new Date(xn.t).getTime()) : 'sin datos', xn ? 'nivel ' + (xn.cm > 0 ? '+' : '') + Math.round(xn.cm) + ' cm' : '');
       r += stRow('Visibilidad (METAR Reus)', xv && freshIso(xv.t, 90) ? true : null, xv ? agoTxt(new Date(xv.t).getTime()) : 'sin datos', xv ? visTxt(xv.km) : '');
       r += stRow('Terremotos (EMSC/IGN)', xs ? true : null, xs ? xs.list.length + ' en 30 días' : 'sin datos', '');
+    }
+    if (REGION_H) {
+      var rh = REGION_H.metrics || {};
+      r += stRow('IA por horas (provincia)', rh.t ? (rh.t.use ? true : null) : null, rh.t ? 'temp ±' + fmtNum(rh.t.mae_best, 1) + '° → ±' + fmtNum(rh.t.mae_ia, 1) + '°' + (rh.w ? ' · viento ±' + Math.round(rh.w.mae_best) + ' → ±' + Math.round(rh.w.mae_ia) : '') + (rh.g ? ' · rachas ±' + Math.round(rh.g.mae_best) + ' → ±' + Math.round(rh.g.mae_ia) : '') : 'aprendiendo (' + (REGION_H.days_learned || 0) + ' de 30 días)',
+        REGION_H.pending_days ? 'descargando historia: faltan ' + REGION_H.pending_days + ' días' : (REGION_H_ON ? 'en uso aquí' : ''));
     }
     if (REGION_CAT) {
       var rc = REGION_CAT.metrics || {};
