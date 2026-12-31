@@ -291,10 +291,14 @@ if any(modelos.values()):
         ids = IDS[k:k + 20]
         q = {"latitude": ",".join(str(POS[i]["lat"]) for i in ids), "longitude": ",".join(str(POS[i]["lon"]) for i in ids),
              "hourly": "temperature_2m,wind_speed_10m,wind_gusts_10m", "models": ",".join(MODELOS), "timezone": "GMT", "forecast_days": 4}
-        try:
-            h = leer("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q))
-        except Exception as e:
-            print("Previsión por horas: falló", e); continue
+        h = None
+        for intento in range(4):
+            try:
+                h = leer("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q)); break
+            except Exception as e:
+                print("Previsión por horas: fallo %d (%s)" % (intento + 1, e)); time.sleep(15 * (intento + 1))
+        if h is None:
+            continue
         for i, loc in zip(ids, h if isinstance(h, list) else [h]):
             hh = loc["hourly"]; e = POS[i]
             out = {"t": [], "w": [], "g": []}
@@ -317,8 +321,13 @@ if any(modelos.values()):
                 out[que] = [None if x is None else round(float(next(pr)) - x[4], 1) for x in X[que]]
             res["stations"][i] = {k2: v for k2, v in out.items() if any(z is not None for z in v)}
     print("Previsión por horas: %d estaciones" % len(res["stations"]))
-    est["dia"] = hoy.isoformat()
-    est["completo"] = not falta_o and not falta_p
+    if res["stations"]:
+        est["dia"] = hoy.isoformat()
+        est["completo"] = not falta_o and not falta_p
+    else:
+        # sin previsión (Open-Meteo no responde): se mantiene la anterior y se reintenta en la próxima vuelta
+        res["stations"], res["start"] = prev_res.get("stations", {}), prev_res.get("start")
+        res["trainedOn"] = None
 guardar(os.path.join(D, "estado.json"), est)
 if res["metrics"] or not os.path.exists(OUT):
     guardar(OUT, res)
