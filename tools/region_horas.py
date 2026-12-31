@@ -98,6 +98,8 @@ while falta_o and time.time() - T0 < LIMITE_S * 0.45:
     a, b = tramo[0], (date.fromisoformat(tramo[-1]) + timedelta(days=1)).isoformat()
     filas, ok = [], True
     for k in range(0, len(IDS), 14):
+        if time.time() - T0 > LIMITE_S * 0.6:
+            ok = False; break
         off = 0
         while True:
             try:
@@ -105,7 +107,7 @@ while falta_o and time.time() - T0 < LIMITE_S * 0.45:
                     "$select": "codi_estacio, codi_variable, data_lectura, valor_lectura",
                     "$where": "codi_estacio in(%s) AND data_lectura > '%sT00:00:00' AND data_lectura <= '%sT00:00:00' AND codi_variable in(%s)" % (
                         ",".join("'%s'" % i for i in IDS[k:k + 14]), a, b, ",".join("'%s'" % v for v in V_T + V_W + V_G)),
-                    "$limit": 50000, "$offset": off}), 150)
+                    "$limit": 50000, "$offset": off}), 90)
             except Exception as e:
                 print("Medido por horas: falló", a, e); ok = False; break
             filas += r
