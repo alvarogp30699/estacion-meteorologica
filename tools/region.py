@@ -224,7 +224,16 @@ if est.get("prev_dia") != hoy.isoformat():
     est["prev_dia"] = hoy.isoformat()
 pos = {e["id"]: e for e in ests}
 hechos, meses_tocados, fallos = 0, set(), 0
-while cola and time.time() - T0 < LIMITE_S:
+# mientras se rellena el archivo, si la IA ya se entrenó hoy no se vuelve a entrenar en cada vuelta:
+# ese tiempo se dedica a descargar más lotes
+try:
+    _pr = json.load(open(OUT, encoding="utf-8"))
+    entrenada_hoy = _pr.get("trainedOn") == hoy.isoformat() and bool(_pr.get("metrics"))
+except Exception:
+    entrenada_hoy = False
+saltar = entrenada_hoy and len(cola) > 3
+lim_s = LIMITE_S + (200 if saltar else 0)
+while cola and time.time() - T0 < lim_s:
     a, b, ids = cola[0]
     q = {"latitude": ",".join(str(pos[i]["lat"]) for i in ids if i in pos), "longitude": ",".join(str(pos[i]["lon"]) for i in ids if i in pos),
          "hourly": ",".join(v + "_previous_day1" for v in VARS), "models": ",".join(MODELOS), "timezone": "GMT",
@@ -251,6 +260,16 @@ if meses_tocados:
     guardar_por_mes(os.path.join(D, "prev"), PREV, meses_tocados)
 est["cola"] = cola
 print("Archivo de previsiones: %d lotes hechos, %d pendientes" % (hechos, len(cola)))
+if saltar:
+    est["completo"] = False
+    guardar(os.path.join(D, "estado.json"), est)
+    try:
+        _pr["pending_batches"] = len(cola)
+        guardar(OUT, _pr)
+    except Exception:
+        pass
+    print("IA ya entrenada hoy: esta vuelta solo descarga (%d s)" % (time.time() - T0))
+    sys.exit(0)
 
 # ---------------------------------------------------------------- 4) entrenar
 EST_INFO = {e["id"]: e for e in ests}
@@ -271,7 +290,7 @@ def rasgos(e, fila, que, d_):
                    math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)]
 
 
-res = {"updated": ahora.isoformat(timespec="seconds"), "stations": [], "metrics": {}, "pending_batches": len(cola)}
+res = {"updated": ahora.isoformat(timespec="seconds"), "trainedOn": hoy.isoformat(), "stations": [], "metrics": {}, "pending_batches": len(cola)}
 filas = {"max": [], "min": [], "gust": []}
 for i, dd in PREV.items():
     e = EST_INFO.get(i)

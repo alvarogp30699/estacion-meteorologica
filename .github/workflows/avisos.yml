@@ -81,11 +81,11 @@ jobs:
         run: python3 -u tools/extras_ia.py
       - name: IA de la provincia de Tarragona (fase 1)
         continue-on-error: true
-        timeout-minutes: 11
+        timeout-minutes: 14
         run: python3 -u tools/region.py
       - name: IA de Cataluña (fase 2)
         continue-on-error: true
-        timeout-minutes: 9
+        timeout-minutes: 12
         env:
           REGION: cataluna
           LIMITE_MIN: "6"
