@@ -48,6 +48,10 @@ def una(code, nom, lat, lon, desde, prev):
             fs = [f for f in tabla("BUOY_" + code + "_CTD", ["time", tv[0]], desde) if f.get(tv[0]) is not None and -2 < f[tv[0]] < 35]
             if fs:
                 b["temp"], b["time"] = round(fs[-1][tv[0]], 1), fs[-1]["time"]
+                # alguna boya (Somorrostro) da la hora local marcada como UTC: si viene del futuro, se corrige
+                t = datetime.fromisoformat(b["time"].replace("Z", "+00:00"))
+                if t > datetime.now(timezone.utc) + timedelta(minutes=10):
+                    b["time"] = (t - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     except Exception as e:
         print(nom, "agua:", e)
         if prev.get("temp") is not None:
