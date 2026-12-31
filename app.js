@@ -298,7 +298,8 @@
     var h = d.hourly, raw = h._rawT, out = raw.slice(), i;
     MOS_ON = false;
     REGION_ON = null; REGION_H_ON = false;
-    if (!isHome) { try { regionMap(d, raw, out); } catch (eR) { REGION_ON = null; } return out; }
+    /* fuera de casa, la IA provincial; en casa también si ha ganado el duelo diario a la de Salou (30 días o más) */
+    if (!isHome || (DUELO && DUELO.usar === 'prov' && REGION)) { try { regionMap(d, raw, out); } catch (eR) { REGION_ON = null; } return out; }
     if (!MOS || !MOS.use || !MOS.days || !d.daily) { return out; }
     var by = {};
     for (i = 0; i < MOS.days.length; i++) { by[MOS.days[i].date] = MOS.days[i]; }
@@ -338,6 +339,7 @@
   function loadRegion() {
     if (cfg.demo) { return; }
     getJSON('region.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION; REGION = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION = null; });
+    getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
     getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
     getJSON('region_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION_CAT; REGION_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_CAT = null; });
   }
@@ -356,7 +358,7 @@
   }
   /* IA por horas de la provincia de Tarragona (region_h.json): diferencia IA − modelo de las 3 estaciones
      más cercanas (a menos de 25 km; rachas a menos de 15 km), por cercanía. Devuelve f(horaLocal) → diferencia o null */
-  var REGION_H = null, REGION_G = {}, REGION_H_ON = false;
+  var REGION_H = null, REGION_G = {}, REGION_H_ON = false, DUELO = null;
   function rhDelta(que) {
     var R = REGION_H;
     if (isHome || !R || !R.stations || !R.start || !R.metrics || !R.metrics[que] || !R.metrics[que].use) { return null; }
@@ -4171,6 +4173,11 @@
       r += stRow('Mareógrafo Tarragona', xn && freshIso(xn.t, 180) ? true : null, xn ? agoTxt(new Date(xn.t).getTime()) : 'sin datos', xn ? 'nivel ' + (xn.cm > 0 ? '+' : '') + Math.round(xn.cm) + ' cm' : '');
       r += stRow('Visibilidad (METAR Reus)', xv && freshIso(xv.t, 90) ? true : null, xv ? agoTxt(new Date(xv.t).getTime()) : 'sin datos', xv ? visTxt(xv.km) : '');
       r += stRow('Terremotos (EMSC/IGN)', xs ? true : null, xs ? xs.list.length + ' en 30 días' : 'sin datos', '');
+    }
+    if (DUELO && DUELO.stats) {
+      var du = DUELO.stats;
+      r += stRow('Duelo en Salou: IA de Salou vs provincial', true, du.n >= (DUELO.need || 30) ? 'manda la ' + (DUELO.usar === 'prov' ? 'provincial' : 'de Salou') : du.n + ' de ' + (DUELO.need || 30) + ' días',
+        du.n ? 'máx ±' + fmtNum(du.salou.max, 1) + '° vs ±' + fmtNum(du.prov.max, 1) + '° · mín ±' + fmtNum(du.salou.min, 1) + '° vs ±' + fmtNum(du.prov.min, 1) + '°' : 'empieza hoy');
     }
     if (REGION_H) {
       var rh = REGION_H.metrics || {};
