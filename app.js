@@ -2482,9 +2482,14 @@
     var hu = stHist('U6'), hx = stHist('XE'), out = [], mapX = {}, i;
     if (!hu || !hx) { return null; }
     for (i = 0; i < hx.length; i++) { mapX[hx[i][0]] = hx[i][1]; }
+    var mapU = {};
+    for (i = 0; i < hu.length; i++) { mapU[hu[i][0]] = hu[i][1]; }
     for (i = 0; i < hu.length; i++) {
       if (hu[i][0].slice(14, 16) !== '30' || mapX[hu[i][0]] == null) { continue; }
-      out.push({ t: new Date(new Date(hu[i][0]).getTime() + 1800000).toISOString(), temp: (mapX[hu[i][0]] + hu[i][1]) / 2 });
+      var v2 = (mapX[hu[i][0]] + hu[i][1]) / 2, k1 = hu[i][0].slice(0, 14) + '00Z';
+      /* la otra media hora de esa hora, para no perder la máxima o la mínima */
+      var v1 = mapX[k1] != null && mapU[k1] != null ? (mapX[k1] + mapU[k1]) / 2 : v2;
+      out.push({ t: new Date(new Date(hu[i][0]).getTime() + 1800000).toISOString(), temp: v2, mx: Math.max(v1, v2), mn: Math.min(v1, v2) });
     }
     return out;
   }
@@ -2725,10 +2730,10 @@
     try { sbH = obsFresh() ? salouBlend(STN) : null; shH = sbH ? salouHours() : null; } catch (eH) { sbH = null; }
     if (sbH && shH && shH.length > 6) {
       var smap = {};
-      for (i = 0; i < shH.length; i++) { smap[new Date(shH[i].t).getTime()] = shH[i].temp; }
+      for (i = 0; i < shH.length; i++) { smap[new Date(shH[i].t).getTime()] = shH[i]; }
       for (i = 0; i < pts.length; i++) {
         var sv = smap[pts[i].d.getTime()];
-        if (sv != null) { pts[i].t = Math.round(sv * 10) / 10; pts[i].mx = null; pts[i].mn = null; pts[i].m = false; }
+        if (sv) { pts[i].t = Math.round(sv.temp * 10) / 10; pts[i].mx = Math.round(sv.mx * 10) / 10; pts[i].mn = Math.round(sv.mn * 10) / 10; pts[i].m = false; }
       }
       if (pts.length && pts[pts.length - 1].d.getTime() === obsEnd(STN).getTime()) { pts[pts.length - 1].t = sbH.v; }
       src = 'Medido en Salou (media de Tarragona y Cambrils)';
