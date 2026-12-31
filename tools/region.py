@@ -23,7 +23,8 @@ D = os.path.join("datos", "region")
 OUT = "region.json"
 UA = {"User-Agent": "Mozilla/5.0 (estacion-meteorologica, uso personal)"}
 INICIO = date(2024, 12, 1)
-VARS = ["temperature_2m", "cloud_cover", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m"]
+VARS = ["temperature_2m", "cloud_cover", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"]
+QUE = (("max", 0), ("min", 1), ("gust", 2))
 T0 = time.time()
 LIMITE_S = 8 * 60
 # costa de la provincia (Delta de l'Ebre → Cunit), para la distancia al mar
@@ -88,7 +89,7 @@ def guardar_por_mes(carpeta, datos, solo_meses=None):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.date()
 est = cargar(os.path.join(D, "estado.json"), {})
-if est.get("dia") == hoy.isoformat() and est.get("completo"):
+if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("vars_v") == 2:
     print("IA provincial: ya hecha hoy")
     sys.exit(0)
 
@@ -118,20 +119,38 @@ OBS = por_mes(os.path.join(D, "obs"))
 desde = INICIO if not est.get("obs_ok") else hoy - timedelta(days=12)
 nuevos = 0
 try:
-    for var, pos in (("1001", 0), ("1002", 1)):
+    codigos = [("1001", 0, desde), ("1002", 1, desde)]
+    if not est.get("gust_code"):
+        try:
+            mv = socrata("4fb2-n3yi", {"$limit": 200})
+            cand = [r for r in mv if "atxa" in r.get("nom_variable", "") and "direcci" not in r.get("nom_variable", "").lower()]
+            cand.sort(key=lambda r: ("10 m" not in r["nom_variable"], r["codi_variable"]))
+            if cand:
+                est["gust_code"] = cand[0]["codi_variable"]
+                print("Racha diaria: variable", cand[0]["codi_variable"], cand[0]["nom_variable"], cand[0].get("unitat"))
+        except Exception as e_:
+            print("Variables diarias: falló", e_)
+    if est.get("gust_code"):
+        codigos.append((est["gust_code"], 2, desde if est.get("obs_gust_ok") else INICIO))
+    for var, pos, desde_v in codigos:
         off = 0
         while True:
             d = socrata("7bvh-jvq2", {"$select": "codi_estacio, data_lectura, valor",
-                                      "$where": "codi_variable='%s' AND data_lectura >= '%sT00:00:00' AND codi_estacio in(%s)" % (var, desde.isoformat(), ",".join("'%s'" % i for i in IDS)),
+                                      "$where": "codi_variable='%s' AND data_lectura >= '%sT00:00:00' AND codi_estacio in(%s)" % (var, desde_v.isoformat(), ",".join("'%s'" % i for i in IDS)),
                                       "$order": "data_lectura", "$limit": 50000, "$offset": off})
             for r in d:
-                f = OBS.setdefault(r["codi_estacio"], {}).setdefault(r["data_lectura"][:10], [None, None])
-                f[pos] = float(r["valor"]); nuevos += 1
+                f = OBS.setdefault(r["codi_estacio"], {}).setdefault(r["data_lectura"][:10], [None, None, None])
+                while len(f) < 3:
+                    f.append(None)
+                v_ = float(r["valor"])
+                f[pos] = round(v_ * 3.6, 1) if pos == 2 else v_; nuevos += 1
             if len(d) < 50000:
                 break
             off += 50000
-    guardar_por_mes(os.path.join(D, "obs"), OBS, None if not est.get("obs_ok") else {desde.strftime("%Y-%m"), hoy.strftime("%Y-%m")})
+    guardar_por_mes(os.path.join(D, "obs"), OBS, None if not (est.get("obs_ok") and est.get("obs_gust_ok")) else {desde.strftime("%Y-%m"), hoy.strftime("%Y-%m")})
     est["obs_ok"] = True
+    if est.get("gust_code"):
+        est["obs_gust_ok"] = True
     print("Medido: %d lecturas nuevas · %d estaciones con datos" % (nuevos, len(OBS)))
 except Exception as e:
     print("Medido: falló", e)
@@ -151,7 +170,10 @@ def diarias(h, sufijo, n_loc):
                 ta = g("temperature_2m")
                 if ta is None:
                     continue
-                s = por.setdefault(dd, {}).setdefault(m, {"t": [], "c": [], "h": [], "u": [], "v": []})
+                s = por.setdefault(dd, {}).setdefault(m, {"t": [], "c": [], "h": [], "u": [], "v": [], "g": []})
+                gu = g("wind_gusts_10m")
+                if gu is not None:
+                    s["g"].append(gu)
                 s["t"].append(ta)
                 for k, n in (("c", "cloud_cover"), ("h", "relative_humidity_2m")):
                     x = g(n)
@@ -167,7 +189,7 @@ def diarias(h, sufijo, n_loc):
                 if len(s["t"]) < 20:
                     continue
                 med = lambda xs: round(sum(xs) / len(xs), 1) if xs else None
-                fila[m] = [round(max(s["t"]), 1), round(min(s["t"]), 1), med(s["c"]), med(s["h"]), med(s["u"]), med(s["v"])]
+                fila[m] = [round(max(s["t"]), 1), round(min(s["t"]), 1), med(s["c"]), med(s["h"]), med(s["u"]), med(s["v"]), round(max(s["g"]), 1) if s["g"] else None]
             if fila:
                 res[dd] = fila
         out.append(res)
@@ -176,6 +198,9 @@ def diarias(h, sufijo, n_loc):
 
 PREV = por_mes(os.path.join(D, "prev"))
 cola = est.get("cola")  # lotes pendientes: [inicio, fin, [ids]]
+if est.get("vars_v") != 2:  # el archivo no tenía rachas: se vuelve a descargar
+    cola = None
+    est["vars_v"] = 2
 if cola is None:
     cola = []
     a = INICIO
@@ -219,7 +244,7 @@ EST_INFO = {e["id"]: e for e in ests}
 
 
 def rasgos(e, fila, que, d_):
-    j = 0 if que == "max" else 1
+    j = {"max": 0, "min": 1, "gust": 6}[que]
     vals = [fila[m][j] for m in MODELOS]
     med = sum(vals) / len(vals)
     otros = [fila[m] for m in MODELOS]
@@ -234,7 +259,7 @@ def rasgos(e, fila, que, d_):
 
 
 res = {"updated": ahora.isoformat(timespec="seconds"), "stations": [], "metrics": {}, "pending_batches": len(cola)}
-filas = {"max": [], "min": []}
+filas = {"max": [], "min": [], "gust": []}
 for i, dd in PREV.items():
     e = EST_INFO.get(i)
     if not e:
@@ -243,15 +268,17 @@ for i, dd in PREV.items():
         o = (OBS.get(i) or {}).get(d_)
         if not o or any(m not in fila for m in MODELOS):
             continue
-        for que, j in (("max", 0), ("min", 1)):
-            if o[j] is not None:
+        for que, j in QUE:
+            if que == "gust" and any(len(fila[m]) < 7 or fila[m][6] is None for m in MODELOS):
+                continue
+            if len(o) > j and o[j] is not None:
                 filas[que].append((d_ + "|" + i, rasgos(e, fila, que, d_), o[j]))
 n_dias = len({f[0][:10] for f in filas["max"]})
 print("IA provincial: %d pares estación-día (%d días)" % (len(filas["max"]), n_dias))
 modelos_ok = {}
 if n_dias >= 120:
     corte = (hoy - timedelta(days=60)).isoformat()
-    for que in ("max", "min"):
+    for que in ("max", "min", "gust"):
         F = sorted(filas[que])
         ent = [f for f in F if f[0][:10] < corte]
         pru = [f for f in F if f[0][:10] >= corte]
@@ -310,8 +337,8 @@ if modelos_ok and time.time() - T0 < LIMITE_S + 120:
                 if d_ < hoy.isoformat() or any(m not in fila for m in MODELOS):
                     continue
                 o = {}
-                for que, j in (("max", 0), ("min", 1)):
-                    if que not in modelos_ok:
+                for que, j in (("max", 0), ("min", 1), ("gust", 6)):
+                    if que not in modelos_ok or (j == 6 and any(len(fila[m]) < 7 or fila[m][6] is None for m in MODELOS)):
                         continue
                     fn, usar = modelos_ok[que]
                     crudo = sum(fila[m][j] for m in MODELOS) / 4
@@ -319,6 +346,38 @@ if modelos_ok and time.time() - T0 < LIMITE_S + 120:
                     o[que] = [round(ia, 1), round(crudo, 1)]
                 dias.setdefault(d_, {})[i] = o
     res["days"] = dias
+    # verificación real: se guarda lo previsto hoy (para hoy = plazo 0, mañana = plazo 1) y se compara con lo medido
+    VP = os.path.join(D, "verif.json")
+    V = cargar(VP, {})
+    for d_, por in dias.items():
+        lead = (date.fromisoformat(d_) - hoy).days
+        if lead in (0, 1):
+            for i, o in por.items():
+                V.setdefault(d_, {}).setdefault(i, {})["m%d" % lead] = [o.get("max", [None, None]), o.get("min", [None, None]), o.get("gust", [None, None])]
+    lim = (hoy - timedelta(days=120)).isoformat()
+    V = {k: v for k, v in V.items() if k >= lim}
+    guardar(VP, V)
+    live = {}
+    for lead in ("m0", "m1"):
+        acc = {"max": [0, 0.0, 0.0], "min": [0, 0.0, 0.0], "gust": [0, 0.0, 0.0]}
+        dias_v = set()
+        for d_, por in V.items():
+            if d_ >= hoy.isoformat():
+                continue
+            for i, o in por.items():
+                ob = (OBS.get(i) or {}).get(d_)
+                if not ob or lead not in o:
+                    continue
+                for j, que in ((0, "max"), (1, "min"), (2, "gust")):
+                    pr = o[lead][j] if len(o[lead]) > j else None
+                    if pr and pr[0] is not None and len(ob) > j and ob[j] is not None:
+                        acc[que][0] += 1; acc[que][1] += abs(pr[0] - ob[j]); acc[que][2] += abs(pr[1] - ob[j]); dias_v.add(d_)
+        live[lead] = {"days": len(dias_v)}
+        for que, a_ in acc.items():
+            if a_[0]:
+                live[lead][que] = {"n": a_[0], "mae_ia": round(a_[1] / a_[0], 2), "mae_model": round(a_[2] / a_[0], 2)}
+    res["live"] = live
+    print("Verificación real de la IA provincial:", live)
     est["completo"] = not cola
     est["dia"] = hoy.isoformat()
 guardar(os.path.join(D, "estado.json"), est)
