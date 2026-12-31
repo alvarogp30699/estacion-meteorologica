@@ -2984,6 +2984,7 @@
       '<button type="button" class="dp-x" aria-label="Cerrar">×</button></div>' +
       '<svg class="hist" viewBox="0 0 ' + Wd + ' ' + Hd + '" preserveAspectRatio="none" aria-label="Gráfico de temperatura y lluvia de las últimas 24 horas">' + svg + '</svg>' +
       factsPanelHtml() + verifHtml() + histHtml() + recordsHtml() +
+      (isHome ? '<a class="ix-btn" href="clima.html" style="text-decoration:none">Clima de Salou: récords, años y descargar los datos →</a>' : '') +
       '<div class="dp-foot"><span class="k1"></span>' + (sbH ? 'Salou' : 'temperatura') + cmpsLegend(cmps) + ' · <span class="k2"></span>lluvia por hora (mm) · toca fuera para cerrar</div></div>';
     $('daypanel').innerHTML = html;
     $('daypanel').className = 'on';
