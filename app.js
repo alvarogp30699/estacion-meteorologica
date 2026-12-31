@@ -2231,6 +2231,7 @@
     if (stnLayer) { map.removeLayer(stnLayer); stnLayer = null; }
     var b = $('stn-btn');
     if (b) { b.style.display = ESTS && ESTS.stations && ESTS.stations.length ? '' : 'none'; b.className = stnOn ? 'on' : ''; }
+    try { loadTempGrid(); } catch (eT) { /* nada */ }
     if (!stnOn || !ESTS || !ESTS.stations) { return; }
     if (!userMoved && map.getZoom() !== viewZoom()) { programmatic = true; map.setView([cfg.lat, cfg.lon], viewZoom(), { animate: false }); programmatic = false; }
     stnLayer = L.layerGroup();
@@ -2244,6 +2245,78 @@
       })(ESTS.stations[i]);
     }
     stnLayer.addTo(map);
+  }
+  /* ======================= Mapa de temperaturas en color (provincia de Tarragona) =======================
+     Rejilla de 16×16 puntos del modelo (Open-Meteo, ahora) corregida con lo medido en las estaciones: a cada
+     punto se le suma la diferencia medido−modelo de las estaciones cercanas (por cercanía). Solo tierra. */
+  var TGRID = null, tgridLayer = null, tgridAt = 0;
+  var TG_B = { s: 40.45, n: 41.62, w: 0.10, e: 1.78 }, TG_N = 16;
+  var TG_LAND = [[40.52, 0.51], [40.56, 0.66], [40.62, 0.75], [40.70, 0.87], [40.79, 0.75], [40.86, 0.80], [40.93, 0.88], [41.00, 0.97], [41.05, 1.05],
+    [41.07, 1.14], [41.08, 1.22], [41.11, 1.26], [41.12, 1.35], [41.15, 1.45], [41.18, 1.55], [41.20, 1.65], [41.25, 1.78], [41.62, 1.78], [41.62, 0.10], [40.45, 0.10], [40.45, 0.40]];
+  function loadTempGrid() {
+    if (!stnOn || !ESTS || !ESTS.stations || Date.now() - tgridAt < 25 * 60000) { drawTempGrid(); return; }
+    tgridAt = Date.now();
+    var la = [], lo = [], i, j;
+    for (i = 0; i < TG_N; i++) { for (j = 0; j < TG_N; j++) { la.push((TG_B.s + (TG_B.n - TG_B.s) * i / (TG_N - 1)).toFixed(3)); lo.push((TG_B.w + (TG_B.e - TG_B.w) * j / (TG_N - 1)).toFixed(3)); } }
+    var st = ESTS.stations.slice(0, 60);
+    for (i = 0; i < st.length; i++) { la.push(st[i].lat.toFixed(3)); lo.push(st[i].lon.toFixed(3)); }
+    getJSON('https://api.open-meteo.com/v1/forecast?latitude=' + la.join(',') + '&longitude=' + lo.join(',') + '&current=temperature_2m&timezone=GMT', function (r) {
+      if (!r || !r.length) { return; }
+      var g = [], res = [];
+      for (i = 0; i < TG_N * TG_N; i++) { g.push(r[i] && r[i].current ? r[i].current.temperature_2m : null); }
+      for (i = 0; i < st.length; i++) {
+        var m = r[TG_N * TG_N + i];
+        if (m && m.current && st[i].temp != null && Date.now() - new Date(st[i].t).getTime() < 3 * 3600000) { res.push({ lat: st[i].lat, lon: st[i].lon, d: st[i].temp - m.current.temperature_2m }); }
+      }
+      for (i = 0; i < g.length; i++) {
+        if (g[i] == null) { continue; }
+        var gl = TG_B.s + (TG_B.n - TG_B.s) * Math.floor(i / TG_N) / (TG_N - 1), gn = TG_B.w + (TG_B.e - TG_B.w) * (i % TG_N) / (TG_N - 1), sw = 0, sv = 0;
+        for (j = 0; j < res.length; j++) { var k = distKm(gl, gn, res[j].lat, res[j].lon), w = 1 / Math.max(4, k * k); if (k < 45) { sw += w; sv += w * res[j].d; } }
+        if (sw) { g[i] += sv / sw * Math.min(1, sw * 400); }
+      }
+      TGRID = g;
+      drawTempGrid();
+    }, function () { /* sin mapa de color */ });
+  }
+  function tgColor(t) {
+    var stops = [[-5, [125, 90, 255]], [0, [90, 140, 255]], [5, [80, 190, 255]], [10, [60, 210, 170]], [15, [140, 220, 90]], [20, [250, 220, 80]], [25, [255, 160, 60]], [30, [255, 90, 70]], [38, [200, 40, 90]]];
+    if (t <= stops[0][0]) { return stops[0][1]; }
+    for (var i = 1; i < stops.length; i++) {
+      if (t <= stops[i][0]) { var a = stops[i - 1], b = stops[i], f = (t - a[0]) / (b[0] - a[0]); return [a[1][0] + (b[1][0] - a[1][0]) * f, a[1][1] + (b[1][1] - a[1][1]) * f, a[1][2] + (b[1][2] - a[1][2]) * f]; }
+    }
+    return stops[stops.length - 1][1];
+  }
+  function drawTempGrid() {
+    if (!map) { return; }
+    if (tgridLayer) { map.removeLayer(tgridLayer); tgridLayer = null; }
+    if (!stnOn || !TGRID) { return; }
+    var W2 = 160, H2 = 140, cv = document.createElement('canvas');
+    cv.width = W2; cv.height = H2;
+    var cx = cv.getContext('2d'), img = cx.createImageData(W2, H2), x, y;
+    for (y = 0; y < H2; y++) {
+      var fy = (1 - y / (H2 - 1)) * (TG_N - 1), i0 = Math.min(TG_N - 2, Math.floor(fy)), ty = fy - i0;
+      for (x = 0; x < W2; x++) {
+        var fx = x / (W2 - 1) * (TG_N - 1), j0 = Math.min(TG_N - 2, Math.floor(fx)), tx = fx - j0;
+        var a = TGRID[i0 * TG_N + j0], b = TGRID[i0 * TG_N + j0 + 1], c = TGRID[(i0 + 1) * TG_N + j0], d = TGRID[(i0 + 1) * TG_N + j0 + 1];
+        if (a == null || b == null || c == null || d == null) { continue; }
+        var v = (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty, col = tgColor(v), p = (y * W2 + x) * 4;
+        img.data[p] = col[0]; img.data[p + 1] = col[1]; img.data[p + 2] = col[2]; img.data[p + 3] = 255;
+      }
+    }
+    var cv2 = document.createElement('canvas');
+    cv2.width = W2; cv2.height = H2;
+    var c2 = cv2.getContext('2d');
+    c2.beginPath();
+    for (var q = 0; q < TG_LAND.length; q++) {
+      var px = (TG_LAND[q][1] - TG_B.w) / (TG_B.e - TG_B.w) * W2, py = (1 - (TG_LAND[q][0] - TG_B.s) / (TG_B.n - TG_B.s)) * H2;
+      if (q) { c2.lineTo(px, py); } else { c2.moveTo(px, py); }
+    }
+    c2.closePath();
+    c2.clip();
+    cx.putImageData(img, 0, 0);
+    c2.drawImage(cv, 0, 0);
+    tgridLayer = L.imageOverlay(cv2.toDataURL(), [[TG_B.s, TG_B.w], [TG_B.n, TG_B.e]], { opacity: 0.5, interactive: false }).addTo(map);
+    if (stnLayer && stnLayer.eachLayer) { stnLayer.eachLayer(function (m) { if (m.setZIndexOffset) { m.setZIndexOffset(800); } }); }
   }
   function initStations() {
     var b = $('stn-btn');
