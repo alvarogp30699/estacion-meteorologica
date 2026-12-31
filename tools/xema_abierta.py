@@ -167,6 +167,20 @@ if est.get("historia") != hoy:
 
 # ---------------------------------------------------------------- 2) estaciones de alrededor, ahora
 lista = [c for c in cerca if c.get("km", 99) <= 30][:10]
+# todas las estaciones de la provincia de Tarragona (las de la IA provincial), para el mapa
+try:
+    import math as _m
+    def _km(a, b, c, d):
+        r = _m.radians
+        x = _m.sin(r(c - a) / 2) ** 2 + _m.cos(r(a)) * _m.cos(r(c)) * _m.sin(r(d - b) / 2) ** 2
+        return 6371 * 2 * _m.asin(_m.sqrt(x))
+    ya = {c["codi"] for c in lista}
+    for e in cargar(os.path.join("datos", "region", "estaciones.json"), []):
+        if e["id"] not in ya:
+            lista.append({"codi": e["id"], "nom": e["name"], "lat": e["lat"], "lon": e["lon"], "alt": e.get("alt"),
+                          "km": round(_km(41.0765, 1.1414, e["lat"], e["lon"]), 1)})
+except Exception as e_:
+    print("Estaciones de la provincia: falló", e_)
 if lista:
     codis = ",".join("'%s'" % c["codi"] for c in lista)
     medianoche = datetime.combine(ahora.astimezone(TZ).date(), datetime.min.time(), TZ).astimezone(timezone.utc)
@@ -174,7 +188,7 @@ if lista:
     try:
         d = leer({"$select": "codi_estacio, codi_variable, data_lectura, valor_lectura",
                   "$where": "codi_estacio in(%s) AND data_lectura >= '%s' AND codi_variable in(%s)" % (codis, desde, ",".join("'%s'" % c for c in VAR)),
-                  "$order": "data_lectura", "$limit": 50000}, 60)
+                  "$order": "data_lectura", "$limit": 50000}, 120)
         por = {}
         for r in d:
             c, campo = r["codi_estacio"], VAR.get(str(r["codi_variable"]))

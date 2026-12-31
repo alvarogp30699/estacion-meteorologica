@@ -2266,6 +2266,13 @@
   function stationsTableHtml(sel) {
     if (!ESTS || !ESTS.stations) { return ''; }
     var r = '', l = ESTS.stations.slice().sort(function (a, b) { return a.km - b.km; });
+    if (sel) {
+      /* la elegida y las más cercanas a ella */
+      var se = null;
+      for (var z = 0; z < l.length; z++) { if (l[z].id === sel) { se = l[z]; } }
+      if (se) { l.sort(function (a, b) { return distKm(se.lat, se.lon, a.lat, a.lon) - distKm(se.lat, se.lon, b.lat, b.lon); }); }
+    }
+    l = l.slice(0, 10);
     for (var i = 0; i < l.length; i++) {
       var s = l[i];
       r += '<tr' + (s.id === sel ? ' class="sel"' : '') + '><td>' + esc(String(s.name).split(' - ')[0]) + '</td><td style="color:' + tempCol(s.temp) + '">' + T1(s.temp) + '°</td><td>' + (s.wind != null ? Math.round(s.wind) + (s.dir != null ? ' ' + compass(s.dir) : '') : '--') + '</td><td>' + fmtNum(s.rain_today || 0, 1) + '</td></tr>';
