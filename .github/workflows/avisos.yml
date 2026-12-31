@@ -37,6 +37,10 @@ jobs:
           LAT: "41.0765"
           LON: "1.1414"
         run: python3 tools/xema.py
+      - name: Explorar (temporal)
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python3 tools/explora4.py
       - name: Datos abiertos de Meteocat (historia y estaciones de alrededor, sin clave)
         continue-on-error: true
         timeout-minutes: 12
