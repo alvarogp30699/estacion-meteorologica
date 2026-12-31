@@ -223,7 +223,7 @@ if est.get("prev_dia") != hoy.isoformat():
         cola.insert(0, [a, (hoy - timedelta(days=1)).isoformat(), IDS[k:k + 20]])
     est["prev_dia"] = hoy.isoformat()
 pos = {e["id"]: e for e in ests}
-hechos, meses_tocados = 0, set()
+hechos, meses_tocados, fallos = 0, set(), 0
 while cola and time.time() - T0 < LIMITE_S:
     a, b, ids = cola[0]
     q = {"latitude": ",".join(str(pos[i]["lat"]) for i in ids if i in pos), "longitude": ",".join(str(pos[i]["lon"]) for i in ids if i in pos),
@@ -233,8 +233,14 @@ while cola and time.time() - T0 < LIMITE_S:
     try:
         h = leer("https://previous-runs-api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q), 180)
     except Exception as e:
-        print("Archivo de previsiones: se sigue otro día (%s)" % e)
-        break
+        # un fallo de conexión suelto no para la descarga: se espera un poco y se reintenta (hasta 4 veces por vuelta)
+        fallos += 1
+        if fallos > 4:
+            print("Archivo de previsiones: se sigue en la próxima vuelta (%s)" % e)
+            break
+        print("Archivo de previsiones: fallo %d, se reintenta (%s)" % (fallos, e))
+        time.sleep(8)
+        continue
     for i, dd in zip(ids, diarias(h, "_previous_day1", len(ids))):
         PREV.setdefault(i, {}).update(dd)
         meses_tocados.update(k[:7] for k in dd)
