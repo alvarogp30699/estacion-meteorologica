@@ -340,6 +340,7 @@
     if (cfg.demo) { return; }
     getJSON('region.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION; REGION = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
+    getJSON('region_h_cat.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H_CAT; REGION_H_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H_CAT = null; });
     getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
     getJSON('region_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION_CAT; REGION_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_CAT = null; });
   }
@@ -358,14 +359,15 @@
   }
   /* IA por horas de la provincia de Tarragona (region_h.json): diferencia IA − modelo de las 3 estaciones
      más cercanas (a menos de 25 km; rachas a menos de 15 km), por cercanía. Devuelve f(horaLocal) → diferencia o null */
-  var REGION_H = null, REGION_G = {}, REGION_H_ON = false, DUELO = null;
-  function rhDelta(que) {
-    var R = REGION_H;
+  var REGION_H = null, REGION_H_CAT = null, REGION_G = {}, REGION_H_ON = false, DUELO = null;
+  /* primero la de la provincia de Tarragona; si no hay estaciones cerca, la de Cataluña */
+  function rhDelta(que) { return rhDeltaWith(REGION_H, REGION, que) || rhDeltaWith(REGION_H_CAT, REGION_CAT, que); }
+  function rhDeltaWith(R, RD, que) {
     if (isHome || !R || !R.stations || !R.start || !R.metrics || !R.metrics[que] || !R.metrics[que].use) { return null; }
     var mq = R.metrics[que];
     /* temperatura por horas: solo si mejora claramente (la máx/mín ya la corrige la IA por días, que acierta más) */
     if (que === 't' && !(mq.unseen_ok && mq.mae_ia <= 0.9 * mq.mae_best)) { return null; }
-    var ests = (REGION && REGION.stations) || [], cerca = [], lim = que === 'g' ? 15 : 25;
+    var ests = (RD && RD.stations) || [], cerca = [], lim = que === 'g' ? 15 : 25;
     /* si en sitios sin estación no ha demostrado mejorar, solo muy cerca de una estación */
     if (!mq.unseen_ok) { lim = 8; }
     for (var i = 0; i < ests.length; i++) {
@@ -4184,11 +4186,13 @@
       r += stRow('Duelo en Salou: IA de Salou vs provincial', true, du.n >= (DUELO.need || 30) ? 'manda la ' + (DUELO.usar === 'prov' ? 'provincial' : 'de Salou') : du.n + ' de ' + (DUELO.need || 30) + ' días',
         du.n ? 'máx ±' + fmtNum(du.salou.max, 1) + '° vs ±' + fmtNum(du.prov.max, 1) + '° · mín ±' + fmtNum(du.salou.min, 1) + '° vs ±' + fmtNum(du.prov.min, 1) + '°' : 'empieza hoy');
     }
-    if (REGION_H) {
-      var rh = REGION_H.metrics || {};
-      r += stRow('IA por horas (provincia)', rh.t ? (rh.t.use ? true : null) : null, rh.t ? 'temp ±' + fmtNum(rh.t.mae_best, 1) + '° → ±' + fmtNum(rh.t.mae_ia, 1) + '°' + (rh.w ? ' · viento ±' + Math.round(rh.w.mae_best) + ' → ±' + Math.round(rh.w.mae_ia) : '') + (rh.g ? ' · rachas ±' + Math.round(rh.g.mae_best) + ' → ±' + Math.round(rh.g.mae_ia) : '') : 'aprendiendo (' + (REGION_H.days_learned || 0) + ' de 30 días)',
-        REGION_H.pending_days ? 'descargando historia: faltan ' + REGION_H.pending_days + ' días' : (REGION_H_ON ? 'en uso aquí' : ''));
-    }
+    [['IA por horas (provincia)', REGION_H], ['IA por horas (Cataluña)', REGION_H_CAT]].forEach(function (par) {
+      var RH = par[1];
+      if (!RH) { return; }
+      var rh = RH.metrics || {};
+      r += stRow(par[0], rh.t || rh.w ? true : null, rh.t ? 'temp ±' + fmtNum(rh.t.mae_best, 1) + '° → ±' + fmtNum(rh.t.mae_ia, 1) + '°' + (rh.w ? ' · viento ±' + Math.round(rh.w.mae_best) + ' → ±' + Math.round(rh.w.mae_ia) : '') + (rh.g ? ' · rachas ±' + Math.round(rh.g.mae_best) + ' → ±' + Math.round(rh.g.mae_ia) : '') : 'aprendiendo (' + (RH.days_learned || 0) + ' de 30 días)',
+        RH.pending_days ? 'descargando historia: faltan ' + RH.pending_days + ' días' : (REGION_H_ON ? 'en uso aquí' : ''));
+    });
     if (REGION_CAT) {
       var rc = REGION_CAT.metrics || {};
       r += stRow('IA de Cataluña', rc.max ? (rc.max.use ? true : null) : null, rc.max ? 'máx ±' + fmtNum(rc.max.mae_best, 1) + '° → ±' + fmtNum(rc.max.mae_ia, 1) + '° · mín ±' + fmtNum(rc.min.mae_best, 1) + '° → ±' + fmtNum(rc.min.mae_ia, 1) + '°' : 'aprendiendo' + (REGION_CAT.pending_batches ? ' (descargando historia: ' + REGION_CAT.pending_batches + ' lotes)' : ''),

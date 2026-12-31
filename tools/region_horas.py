@@ -16,11 +16,15 @@ from datetime import datetime, timedelta, timezone, date
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mos import MODELOS, NOMBRE, mae, sklearn  # noqa: E402
 
-D = os.path.join("datos", "region_h")
-OUT = "region_h.json"
+# REGION=tarragona (41 estaciones) o REGION=cataluna (toda Cataluña): mismo programa, otra carpeta
+ZONA = os.environ.get("REGION", "tarragona")
+CONF = {"tarragona": ("region_h", "region_h.json", "region", date(2026, 7, 1)),
+        "cataluna": ("region_h_cat", "region_h_cat.json", "region_cat", date(2026, 9, 1))}[ZONA]
+D = os.path.join("datos", CONF[0])
+OUT = CONF[1]
 UA = {"User-Agent": "Mozilla/5.0 (estacion-meteorologica, uso personal)"}
-INICIO = date(2026, 7, 1)          # medio año hacia atrás (incluye el final del verano)
-GUARDA_DIAS = 400
+INICIO = CONF[3]          # Tarragona: medio año hacia atrás; Cataluña: 4 meses (son muchas más estaciones)
+GUARDA_DIAS = 365
 T0 = time.time()
 LIMITE_S = int(os.environ.get("LIMITE_MIN", "6")) * 60
 # variables de la XEMA (lecturas cada 30 min): temperatura, viento y racha (a varias alturas según la estación)
@@ -59,7 +63,7 @@ est = cargar(os.path.join(D, "estado.json"), {})
 if est.get("dia") == hoy.isoformat() and est.get("completo"):
     print("IA por horas de la provincia: ya hecha hoy")
     sys.exit(0)
-ests = cargar(os.path.join("datos", "region", "estaciones.json"), [])
+ests = cargar(os.path.join("datos", CONF[2], "estaciones.json"), [])
 if not ests:
     print("IA por horas: faltan las estaciones de la IA provincial")
     sys.exit(0)
@@ -251,6 +255,9 @@ if n_dias >= 30 and sk:
         mejor = min(errs, key=errs.get); kb = MODELOS.index(mejor)
         base = mae([f[1][kb] for f in pru], [f[2] for f in pru])
         mk = lambda: sk.HistGradientBoostingRegressor(max_iter=300, learning_rate=0.06, max_leaf_nodes=31, min_samples_leaf=40, l2_regularization=1.0)
+        if len(ent) > 250000:  # Cataluña: se entrena con una muestra para no pasarse de tiempo
+            paso = len(ent) // 250000 + 1
+            ent = ent[::paso]
         m = mk(); m.fit([f[1] for f in ent], [f[2] for f in ent])
         e_ia = float(mae([float(v) for v in m.predict([f[1] for f in pru])], [f[2] for f in pru]))
         ent2 = [f for f in ent if f[0][14:] not in ocultas]
@@ -260,7 +267,8 @@ if n_dias >= 30 and sk:
             m2 = mk(); m2.fit([f[1] for f in ent2], [f[2] for f in ent2])
             e_new = float(mae([float(v) for v in m2.predict([f[1] for f in pru2])], [f[2] for f in pru2]))
             b_new = mae([f[1][kb] for f in pru2], [f[2] for f in pru2])
-        mf = mk(); mf.fit([f[1] for f in L], [f[2] for f in L])
+        LL = L[::len(L) // 300000 + 1] if len(L) > 300000 else L
+        mf = mk(); mf.fit([f[1] for f in LL], [f[2] for f in LL])
         usa = bool(e_ia < base)
         res["metrics"][que] = {"name": NOMQ[que], "best": NOMBRE[mejor], "mae_best": round(base, 2), "mae_ia": round(e_ia, 2),
                                "unseen_mae_best": None if b_new is None else round(b_new, 2), "unseen_mae_ia": None if e_new is None else round(e_new, 2),
