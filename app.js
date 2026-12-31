@@ -3904,6 +3904,11 @@
       r += stRow('Visibilidad (METAR Reus)', xv && freshIso(xv.t, 90) ? true : null, xv ? agoTxt(new Date(xv.t).getTime()) : 'sin datos', xv ? visTxt(xv.km) : '');
       r += stRow('Terremotos (EMSC/IGN)', xs ? true : null, xs ? xs.list.length + ' en 30 días' : 'sin datos', '');
     }
+    if (REGION) {
+      var rm = REGION.metrics || {};
+      r += stRow('IA provincial (Tarragona)', rm.max ? (rm.max.use ? true : null) : null, rm.max ? 'máx ±' + fmtNum(rm.max.mae_best, 1) + '° → ±' + fmtNum(rm.max.mae_ia, 1) + '° · mín ±' + fmtNum(rm.min.mae_best, 1) + '° → ±' + fmtNum(rm.min.mae_ia, 1) + '°' : 'aprendiendo' + (REGION.pending_batches ? ' (descargando historia: ' + REGION.pending_batches + ' lotes)' : ''),
+        rm.max ? 'mejora en ' + rm.max.stations_better + ' de ' + rm.max.stations + ' estaciones' + (REGION_ON ? ' · aquí: ' + REGION_ON.name : '') : '');
+    }
     if (MOS && (MOS.rain || MOS.gust)) { r += stRow('IA de lluvia y rachas', MOS_R || MOS_G ? true : null, (MOS_R ? 'lluvia' : '') + (MOS_R && MOS_G ? ' y ' : '') + (MOS_G ? 'rachas' : '') + (MOS_R || MOS_G ? ' activa' : 'sin aplicar')); }
     if (CALIDAD && CALIDAD.info) { r += stRow('Detección de fallos', true, CALIDAD.info.temp_aprendiendo ? 'aprendiendo lo normal' : 'vigilando', (CALIDAD.info.temp_pares_cambrils || CALIDAD.info.temp_pares) ? ((CALIDAD.info.temp_pares_cambrils || 0) + (CALIDAD.info.temp_pares || 0)) + ' horas comparadas (Tarragona con Cambrils y Reus)' : ''); }
     if (MOS && MOS.hourly) { r += stRow('IA por horas', MOS_H || MOS_W ? true : null, (MOS_H ? 'temperatura' : '') + (MOS_H && MOS_W ? ' y ' : '') + (MOS_W ? 'viento' : '') + (MOS_H || MOS_W ? ' activa' : 'aprendiendo'), MOS.hourly.temp ? '' : Math.round((MOS.hourly.pairs || 0) / 24) + ' de ' + Math.round((MOS.hourly.need || 720) / 24) + ' días'); }
