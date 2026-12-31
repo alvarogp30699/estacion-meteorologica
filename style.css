@@ -862,3 +862,8 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
   #sat-btn, #wind-btn, #stn-btn { margin-left: 4px; padding: 2px 6px; font-size: 12px; }
   #chip-r .lbl, #chip-r .k { display: none; }
 }
+
+.buoy { position: absolute; -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); background: #0E3A5C; border: 1px solid #5EC8FF;
+  border-radius: 12px; padding: 2px 7px; white-space: nowrap; font-size: 12px; color: #E6F4FF; box-shadow: 0 1px 4px rgba(0,0,0,0.5); cursor: pointer; }
+.buoy span { margin-right: 3px; }
+.buoy i { font-style: normal; opacity: 0.8; margin-left: 4px; }
