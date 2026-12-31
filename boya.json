@@ -150,11 +150,11 @@
    "temp": 15.2
   }
  ],
- "updated": "2026-12-31T14:33:20+00:00",
- "wave_time": "2026-12-31T13:31:00Z",
- "wave_h": 1.09,
- "wave_dir": 231.84,
- "wave_t": 2.843,
+ "updated": "2026-12-31T14:45:05+00:00",
+ "wave_time": "2026-12-31T12:31:00Z",
+ "wave_h": 1.04,
+ "wave_dir": 231.17,
+ "wave_t": 2.8,
  "datasets": [
   "BUOY_TARR_ADCP",
   "BUOY_TARR_CTD",
