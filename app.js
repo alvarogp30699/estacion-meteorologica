@@ -536,7 +536,8 @@
     }
     $('rain-l').textContent = rainSource === 'estación' ? 'Llovido hoy' : (rainSource === 'radar' ? 'Llovido hoy · radar' : 'Llovido hoy · modelo');
     /* el viento del modelo en la costa a veces sale casi a cero: que se vea de dónde sale el dato */
-    if ($('wind-l')) { $('wind-l').textContent = obsFresh() && STN && STN.wind != null ? 'Viento · ' + String(STN.station || 'estación').replace(' aeropuerto', '') : 'Viento · modelo'; }
+    var awS = null; try { awS = awayStation(); } catch (eW) { awS = null; }
+    if ($('wind-l')) { $('wind-l').textContent = obsFresh() && STN && STN.wind != null ? 'Viento · ' + String(STN.station || 'estación').replace(' aeropuerto', '') : (awS && awS.s.wind != null ? 'Viento · ' + String(awS.s.name).split(' - ')[0] : 'Viento · modelo'); }
     renderSun(dl);
     renderEvening(d);
     renderHours(d, idx);
@@ -2209,7 +2210,6 @@
   var ESTS = null, stnOn = false, stnLayer = null, RADAR_IA = null;
   function loadEstaciones() {
     if (cfg.demo) { ESTS = demoEsts(); drawStations(); return; }
-    if (!isHome) { ESTS = null; drawStations(); return; }
     getJSON('estaciones.json?t=' + Math.floor(Date.now() / 300000), function (j) { var first = !ESTS; ESTS = j; drawStations(); if (W) { try { if (first) { renderWeather(W); } else if (STN) { applyObsStation(); } } catch (e) { /* nada */ } } }, function () { /* se mantiene */ });
     getJSON('radar_ia.json?t=' + Math.floor(Date.now() / 3600000), function (j) { RADAR_IA = j; }, function () { RADAR_IA = null; });
   }
@@ -2615,8 +2615,35 @@
   }
 
   /* Sustituye lo que da el modelo por lo medido en la estación */
+  /* Fuera de casa: la estación de Meteocat más cercana (datos abiertos, con 1–2 h de retraso) si está a
+     menos de 12 km y tiene lectura de las últimas 2,5 h */
+  function awayStation() {
+    if (isHome || !ESTS || !ESTS.stations) { return null; }
+    var best = null;
+    for (var i = 0; i < ESTS.stations.length; i++) {
+      var s = ESTS.stations[i], k = distKm(cfg.lat, cfg.lon, s.lat, s.lon);
+      if (k <= 12 && s.temp != null && Date.now() - new Date(s.t).getTime() < 150 * 60000 && (!best || k < best.km)) { best = { s: s, km: k }; }
+    }
+    return best;
+  }
+  function applyAway() {
+    var a = awayStation();
+    if (!a) { return false; }
+    var s = a.s, t = new Date(new Date(s.t).getTime() + 30 * 60000), mins = Math.round((Date.now() - t.getTime()) / 60000);
+    $('temp').innerHTML = tempHtml(s.temp);
+    var el = $('tsrc');
+    if (el) { el.className = 'tsrc' + (mins > 60 ? ' old' : ''); el.textContent = 'Medido en ' + String(s.name).split(' - ')[0] + ' (' + Math.round(a.km) + ' km) · ' + hhmm(t) + (mins > 60 ? ' (hace ' + mins + ' min)' : ''); }
+    if (s.hum != null) { $('hum').innerHTML = Math.round(s.hum) + ' <span class="u">%</span>'; }
+    if (s.wind != null && $('wind')) {
+      var dr = s.dir != null && s.dir <= 360 ? s.dir : null;
+      $('wind').innerHTML = (dr != null ? '<svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="#5EC8FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="-webkit-transform: rotate(' + ((dr + 180) % 360) + 'deg); transform: rotate(' + ((dr + 180) % 360) + 'deg)"><path d="M12 4v16M6 10l6-6 6 6"/></svg>' : '') +
+        Math.round(s.wind) + ' <span class="u">km/h' + (dr != null ? ' ' + compass(dr) : '') + '</span>';
+      if (s.gust != null) { setSub('wind-s', 'Rachas ' + Math.round(s.gust) + ' km/h', s.gust >= 50 ? 'warn' : ''); }
+    }
+    return true;
+  }
   function applyObsStation() {
-    if (!obsFresh()) { return false; }
+    if (!obsFresh()) { try { return applyAway(); } catch (eA) { return false; } }
     var o = STN;
     if (o.temp != null) {
       var sb = null;
