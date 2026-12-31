@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main  # siempre lo último guardado (si no, una vuelta en cola repetiría lotes ya descargados)
       - name: Avisos (MeteoAlarm, sin clave)
         env:
           ZONAS: "Litoral sur de Tarragona|Litoral sud de Tarragona"
