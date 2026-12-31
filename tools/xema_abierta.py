@@ -227,14 +227,15 @@ if lista:
                 o["trend"] = round(tt[-1][1] - tt[0][1], 1)
             # temperatura de las últimas 26 h (para comparar en el gráfico de 24 h)
             lim26 = (ahora - timedelta(hours=26)).strftime("%Y-%m-%dT%H:%MZ")
-            o["hist"] = [x for x in s["temps"] if x[0] >= lim26]
+            if c["codi"] in ("XE", "U6"):  # solo hacen falta para Salou (gráfico de 24 h); así el archivo pesa menos
+                o["hist"] = [x for x in s["temps"] if x[0] >= lim26]
             if "rad" in s["last"]:
                 o["rad_today"] = round(s["rad_today"], 1)
-                o["rads"] = s.get("rads", [])[-24:]
+                pass
             o.pop("rad", None) if "rad" not in s["last"] else None
             sal.append(o)
         guardar(OUT, {"updated": ahora.isoformat(timespec="seconds"), "stations": sal,
-                      "source": "Meteocat (XEMA, datos abiertos de la Generalitat)"}, compacto=False)
+                      "source": "Meteocat (XEMA, datos abiertos de la Generalitat)"})
         print("Estaciones en directo:", ", ".join("%s %s° (%s)" % (o["id"], o.get("temp"), o["t"][11:16]) for o in sal))
         # Tarragona más nueva que la consulta con clave → se pone al día xema.json
         xe = next((o for o in sal if o["id"] == "XE"), None)

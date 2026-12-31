@@ -2626,13 +2626,37 @@
     }
     return best;
   }
+  /* temperatura del lugar: hasta 3 estaciones a menos de 15 km, cada una corregida por la diferencia de
+     altura (0,65° por cada 100 m) y pesadas por cercanía */
+  function awayBlend(a) {
+    var elev = W && W.elevation != null ? W.elevation : null, l = [], i;
+    for (i = 0; i < ESTS.stations.length; i++) {
+      var s = ESTS.stations[i], k = distKm(cfg.lat, cfg.lon, s.lat, s.lon);
+      if (k <= 15 && s.temp != null && Date.now() - new Date(s.t).getTime() < 150 * 60000) { l.push({ s: s, km: k }); }
+    }
+    l.sort(function (x, y) { return x.km - y.km; });
+    l = l.slice(0, 3);
+    if (!l.length) { return null; }
+    var sw = 0, sv = 0, adj = 0;
+    for (i = 0; i < l.length; i++) {
+      var w = 1 / Math.max(1, l[i].km * l[i].km), da = elev != null && l[i].s.alt != null ? 0.0065 * (l[i].s.alt - elev) : 0;
+      sw += w; sv += w * (l[i].s.temp + da); adj += w * da;
+    }
+    return { v: Math.round(sv / sw * 10) / 10, adj: adj / sw, n: l.length };
+  }
   function applyAway() {
     var a = awayStation();
     if (!a) { return false; }
     var s = a.s, t = new Date(new Date(s.t).getTime() + 30 * 60000), mins = Math.round((Date.now() - t.getTime()) / 60000);
-    $('temp').innerHTML = tempHtml(s.temp);
+    var bl = null;
+    try { bl = awayBlend(a); } catch (eB) { bl = null; }
+    $('temp').innerHTML = tempHtml(bl ? bl.v : s.temp);
     var el = $('tsrc');
-    if (el) { el.className = 'tsrc' + (mins > 60 ? ' old' : ''); el.textContent = 'Medido en ' + String(s.name).split(' - ')[0] + ' (' + Math.round(a.km) + ' km) · ' + hhmm(t) + (mins > 60 ? ' (hace ' + mins + ' min)' : ''); }
+    if (el) {
+      el.className = 'tsrc' + (mins > 60 ? ' old' : '');
+      el.textContent = 'Medido en ' + String(s.name).split(' - ')[0] + ' (' + Math.round(a.km) + ' km)' + (bl && bl.n > 1 ? ' y ' + (bl.n - 1) + ' más' : '') +
+        (bl && Math.abs(bl.adj) >= 0.3 ? ' · ' + (bl.adj > 0 ? '+' : '−') + fmtNum(Math.abs(bl.adj), 1) + '° por altura' : '') + ' · ' + hhmm(t) + (mins > 60 ? ' (hace ' + mins + ' min)' : '');
+    }
     if (s.hum != null) { $('hum').innerHTML = Math.round(s.hum) + ' <span class="u">%</span>'; }
     if (s.wind != null && $('wind')) {
       var dr = s.dir != null && s.dir <= 360 ? s.dir : null;
