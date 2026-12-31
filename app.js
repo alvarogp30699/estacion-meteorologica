@@ -334,13 +334,18 @@
      Fuera de Salou: si el lugar tiene estaciones de Meteocat a menos de 25 km, se corrige la máxima y la
      mínima de cada día con lo que la IA provincial prevé en ellas (media ponderada por cercanía de la
      corrección de cada estación) y se reparte por las horas. */
-  var REGION = null, REGION_ON = null;
+  var REGION = null, REGION_CAT = null, REGION_ON = null;
   function loadRegion() {
     if (cfg.demo) { return; }
     getJSON('region.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION; REGION = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION = null; });
+    getJSON('region_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION_CAT; REGION_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_CAT = null; });
   }
+  /* primero la IA de la provincia de Tarragona; si el lugar está fuera, la de Cataluña */
   function regionMap(d, raw, out) {
-    var R = REGION;
+    regionMapWith(REGION, 'IA provincial', d, raw, out);
+    if (!REGION_ON) { regionMapWith(REGION_CAT, 'IA de Cataluña', d, raw, out); }
+  }
+  function regionMapWith(R, etiqueta, d, raw, out) {
     if (!R || !R.days || !R.stations || !d.daily) { return; }
     var m = R.metrics || {};
     if (!(m.max && m.max.use) && !(m.min && m.min.use)) { return; }
@@ -374,7 +379,7 @@
       if (di >= 0) { d.daily.temperature_2m_max[di] = Math.round((d.daily._rawMx[di] + dMx) * 10) / 10; d.daily.temperature_2m_min[di] = Math.round((d.daily._rawMn[di] + dMn) * 10) / 10; }
       any = true;
     }
-    if (any) { REGION_ON = { name: String(cerca[0].s.name).split(' - ')[0], km: cerca[0].km, n: cerca.length }; }
+    if (any) { REGION_ON = { name: String(cerca[0].s.name).split(' - ')[0], km: cerca[0].km, n: cerca.length, label: etiqueta }; }
   }
   function distKm(a, b, c, e) {
     var r = Math.PI / 180, x = Math.sin((c - a) * r / 2), y = Math.sin((e - b) * r / 2);
@@ -449,7 +454,7 @@
       }
     }
     var el = $('bias');
-    if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + (BIAS_SRC || String(STN.station || 'la estación').replace(' aeropuerto', '')) : (REGION_ON ? ' · IA provincial (' + REGION_ON.name + ', ' + Math.round(REGION_ON.km) + ' km)' : ''); }
+    if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + (BIAS_SRC || String(STN.station || 'la estación').replace(' aeropuerto', '')) : (REGION_ON ? ' · ' + REGION_ON.label + ' (' + REGION_ON.name + ', ' + Math.round(REGION_ON.km) + ' km)' : ''); }
   }
 
   /* Niebla: el modelo la pone a veces sin que la haya. Si el aeropuerto de Reus (METAR, cada 30 min) mide
@@ -4036,10 +4041,15 @@
       r += stRow('Visibilidad (METAR Reus)', xv && freshIso(xv.t, 90) ? true : null, xv ? agoTxt(new Date(xv.t).getTime()) : 'sin datos', xv ? visTxt(xv.km) : '');
       r += stRow('Terremotos (EMSC/IGN)', xs ? true : null, xs ? xs.list.length + ' en 30 días' : 'sin datos', '');
     }
+    if (REGION_CAT) {
+      var rc = REGION_CAT.metrics || {};
+      r += stRow('IA de Cataluña', rc.max ? (rc.max.use ? true : null) : null, rc.max ? 'máx ±' + fmtNum(rc.max.mae_best, 1) + '° → ±' + fmtNum(rc.max.mae_ia, 1) + '° · mín ±' + fmtNum(rc.min.mae_best, 1) + '° → ±' + fmtNum(rc.min.mae_ia, 1) + '°' : 'aprendiendo' + (REGION_CAT.pending_batches ? ' (descargando historia: ' + REGION_CAT.pending_batches + ' lotes)' : ''),
+        rc.max ? 'mejora en ' + rc.max.stations_better + ' de ' + rc.max.stations + ' estaciones' : '');
+    }
     if (REGION) {
       var rm = REGION.metrics || {};
       r += stRow('IA provincial (Tarragona)', rm.max ? (rm.max.use ? true : null) : null, rm.max ? 'máx ±' + fmtNum(rm.max.mae_best, 1) + '° → ±' + fmtNum(rm.max.mae_ia, 1) + '° · mín ±' + fmtNum(rm.min.mae_best, 1) + '° → ±' + fmtNum(rm.min.mae_ia, 1) + '°' : 'aprendiendo' + (REGION.pending_batches ? ' (descargando historia: ' + REGION.pending_batches + ' lotes)' : ''),
-        rm.max ? 'mejora en ' + rm.max.stations_better + ' de ' + rm.max.stations + ' estaciones' + (REGION_ON ? ' · aquí: ' + REGION_ON.name : '') : '');
+        rm.max ? 'mejora en ' + rm.max.stations_better + ' de ' + rm.max.stations + ' estaciones' + (REGION.live && REGION.live.m0 && REGION.live.m0.max ? ' · en uso real (' + REGION.live.m0.days + ' días): máx ±' + fmtNum(REGION.live.m0.max.mae_model, 1) + '° → ±' + fmtNum(REGION.live.m0.max.mae_ia, 1) + '°' : '') + (REGION_ON ? ' · aquí: ' + REGION_ON.name : '') : '');
     }
     if (MOS && (MOS.rain || MOS.gust)) { r += stRow('IA de lluvia y rachas', MOS_R || MOS_G ? true : null, (MOS_R ? 'lluvia' : '') + (MOS_R && MOS_G ? ' y ' : '') + (MOS_G ? 'rachas' : '') + (MOS_R || MOS_G ? ' activa' : 'sin aplicar')); }
     if (CALIDAD && CALIDAD.info) { r += stRow('Detección de fallos', true, CALIDAD.info.temp_aprendiendo ? 'aprendiendo lo normal' : 'vigilando', (CALIDAD.info.temp_pares_cambrils || CALIDAD.info.temp_pares) ? ((CALIDAD.info.temp_pares_cambrils || 0) + (CALIDAD.info.temp_pares || 0)) + ' horas comparadas (Tarragona con Cambrils y Reus)' : ''); }

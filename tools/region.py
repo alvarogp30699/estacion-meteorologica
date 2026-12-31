@@ -19,18 +19,23 @@ from datetime import datetime, timedelta, timezone, date
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mos import elegir, mae, MODELOS, NOMBRE  # noqa: E402
 
-D = os.path.join("datos", "region")
-OUT = "region.json"
+# REGION=tarragona (fase 1) o REGION=cataluna (fase 2): mismas reglas, otra zona y otra carpeta
+ZONA = os.environ.get("REGION", "tarragona")
+CONF = {"tarragona": {"dir": "region", "out": "region.json", "where": "nom_provincia='Tarragona' AND nom_estat_ema='Operativa'", "lote": 10},
+        "cataluna": {"dir": "region_cat", "out": "region_cat.json", "where": "nom_estat_ema='Operativa'", "lote": 20}}[ZONA]
+D = os.path.join("datos", CONF["dir"])
+OUT = CONF["out"]
 UA = {"User-Agent": "Mozilla/5.0 (estacion-meteorologica, uso personal)"}
 INICIO = date(2024, 12, 1)
 VARS = ["temperature_2m", "cloud_cover", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"]
 QUE = (("max", 0), ("min", 1), ("gust", 2))
 T0 = time.time()
-LIMITE_S = 8 * 60
+LIMITE_S = int(os.environ.get("LIMITE_MIN", "8")) * 60
 # costa de la provincia (Delta de l'Ebre → Cunit), para la distancia al mar
 COSTA = [(40.52, 0.51), (40.56, 0.66), (40.62, 0.75), (40.70, 0.87), (40.79, 0.75), (40.86, 0.80), (40.93, 0.88),
          (41.00, 0.97), (41.05, 1.05), (41.07, 1.14), (41.08, 1.22), (41.11, 1.26), (41.12, 1.35), (41.15, 1.45),
-         (41.18, 1.55), (41.20, 1.65)]
+         (41.18, 1.55), (41.20, 1.65), (41.23, 1.80), (41.27, 2.00), (41.38, 2.19), (41.45, 2.25), (41.54, 2.45), (41.65, 2.75),
+         (41.67, 2.80), (41.72, 2.93), (41.85, 3.13), (42.12, 3.13), (42.26, 3.18), (42.29, 3.28), (42.43, 3.16)]
 
 
 def leer(url, t=120):
@@ -97,21 +102,23 @@ if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("vars_v
 EP = os.path.join(D, "estaciones.json")
 ests = cargar(EP, [])
 if not ests or est.get("estaciones") != hoy.strftime("%Y-%m"):
-    d = socrata("yqwd-vj5e", {"$where": "nom_provincia='Tarragona' AND nom_estat_ema='Operativa'", "$limit": 200})
+    d = socrata("yqwd-vj5e", {"$where": CONF["where"], "$limit": 400})
     ests = [{"id": r["codi_estacio"], "name": r["nom_estacio"], "lat": float(r["latitud"]), "lon": float(r["longitud"]),
              "comarca": r.get("nom_comarca")} for r in d]
-    try:
-        q = urllib.parse.urlencode({"latitude": ",".join(str(e["lat"]) for e in ests), "longitude": ",".join(str(e["lon"]) for e in ests)})
-        alts = leer("https://api.open-meteo.com/v1/elevation?" + q)["elevation"]
-        for e, a in zip(ests, alts):
-            e["alt"] = round(a)
-    except Exception as e_:
-        print("Alturas: falló", e_)
+    for k0 in range(0, len(ests), 90):
+        parte = ests[k0:k0 + 90]
+        try:
+            q = urllib.parse.urlencode({"latitude": ",".join(str(e["lat"]) for e in parte), "longitude": ",".join(str(e["lon"]) for e in parte)})
+            alts = leer("https://api.open-meteo.com/v1/elevation?" + q)["elevation"]
+            for e, a in zip(parte, alts):
+                e["alt"] = round(a)
+        except Exception as e_:
+            print("Alturas: falló", e_)
     for e in ests:
         e["coast"] = round(costa_km(e["lat"], e["lon"]), 1)
     guardar(EP, ests)
     est["estaciones"] = hoy.strftime("%Y-%m")
-print("Estaciones de la provincia:", len(ests))
+print("Estaciones (%s):" % ZONA, len(ests))
 IDS = [e["id"] for e in ests]
 
 # ---------------------------------------------------------------- 2) medido (máx/mín diaria)
@@ -206,8 +213,8 @@ if cola is None:
     a = INICIO
     while a < hoy:
         b = min(a + timedelta(days=60), hoy - timedelta(days=1))
-        for k in range(0, len(IDS), 10):
-            cola.append([a.isoformat(), b.isoformat(), IDS[k:k + 10]])
+        for k in range(0, len(IDS), CONF["lote"]):
+            cola.append([a.isoformat(), b.isoformat(), IDS[k:k + CONF["lote"]]])
         a = b + timedelta(days=1)
 # cada día: lo de los últimos días para todas
 if est.get("prev_dia") != hoy.isoformat():
