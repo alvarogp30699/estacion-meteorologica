@@ -143,12 +143,6 @@ jobs:
           if [ -z "$EUMETSAT_KEY" ]; then echo "Sin claves de EUMETSAT: se omiten los rayos"; exit 0; fi
           pip install --quiet eumdac netCDF4
           python3 tools/rayos.py
-      - name: Avisos al móvil (ntfy)
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-        run: python3 tools/push.py
       - name: Guardar si ha cambiado
         run: |
           # si solo cambia la hora de "updated", no se guarda (salvo una vez por hora, para que se vea que la tarea sigue viva)
@@ -176,7 +170,7 @@ jobs:
                   subprocess.run(["git", "checkout", "HEAD", "--", f])
                   print("Sin cambios:", f)
           PY
-          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json boyas.json mos.json calidad.json verificacion.json datos/prevision_archivo.json datos/horas_aemet.json datos/horas_meteocat.json datos/meteocat_otras.json datos/horas_boya.json datos/mar_prevision.json aire.json datos/aire_medido.json datos/aire_prevision.json extras.json datos/polen_xac.json datos/nivel_mar.json datos/visibilidad.json datos/nivel_prevision_mar.json datos/nivel_prevision_met.json datos/niebla_prevision.json datos/polen_comparacion.json datos/sismos.json datos/tarragona_temp.json estaciones.json datos/horas_cambrils.json datos/dias_xema.json datos/xema_abierta_estado.json radar_ia.json region.json datos/region region_cat.json datos/region_cat datos/push_estado.json datos/radar_estaciones.json datos/lluvia_estaciones.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -e "$f" ] && git add "$f"; done
+          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json boyas.json mos.json calidad.json verificacion.json datos/prevision_archivo.json datos/horas_aemet.json datos/horas_meteocat.json datos/meteocat_otras.json datos/horas_boya.json datos/mar_prevision.json aire.json datos/aire_medido.json datos/aire_prevision.json extras.json datos/polen_xac.json datos/nivel_mar.json datos/visibilidad.json datos/nivel_prevision_mar.json datos/nivel_prevision_met.json datos/niebla_prevision.json datos/polen_comparacion.json datos/sismos.json datos/tarragona_temp.json estaciones.json datos/horas_cambrils.json datos/dias_xema.json datos/xema_abierta_estado.json radar_ia.json region.json datos/region region_cat.json datos/region_cat datos/radar_estaciones.json datos/lluvia_estaciones.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -e "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
           git config user.name "avisos-bot"
           git config user.email "avisos-bot@users.noreply.github.com"
