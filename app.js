@@ -297,7 +297,9 @@
   function mosMap(d) {
     var h = d.hourly, raw = h._rawT, out = raw.slice(), i;
     MOS_ON = false;
-    if (!isHome || !MOS || !MOS.use || !MOS.days || !d.daily) { return out; }
+    REGION_ON = null;
+    if (!isHome) { try { regionMap(d, raw, out); } catch (eR) { REGION_ON = null; } return out; }
+    if (!MOS || !MOS.use || !MOS.days || !d.daily) { return out; }
     var by = {};
     for (i = 0; i < MOS.days.length; i++) { by[MOS.days[i].date] = MOS.days[i]; }
     var ix = {};
@@ -327,6 +329,56 @@
       }
     }
     return out;
+  }
+  /* ======================= IA de la provincia de Tarragona (fase 1) =======================
+     Fuera de Salou: si el lugar tiene estaciones de Meteocat a menos de 25 km, se corrige la máxima y la
+     mínima de cada día con lo que la IA provincial prevé en ellas (media ponderada por cercanía de la
+     corrección de cada estación) y se reparte por las horas. */
+  var REGION = null, REGION_ON = null;
+  function loadRegion() {
+    if (cfg.demo) { return; }
+    getJSON('region.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION; REGION = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION = null; });
+  }
+  function regionMap(d, raw, out) {
+    var R = REGION;
+    if (!R || !R.days || !R.stations || !d.daily) { return; }
+    var m = R.metrics || {};
+    if (!(m.max && m.max.use) && !(m.min && m.min.use)) { return; }
+    var cerca = [];
+    for (var i = 0; i < R.stations.length; i++) {
+      var s = R.stations[i], dk = distKm(cfg.lat, cfg.lon, s.lat, s.lon);
+      if (dk <= 25) { cerca.push({ s: s, km: dk }); }
+    }
+    if (!cerca.length) { return; }
+    cerca.sort(function (a, b) { return a.km - b.km; });
+    cerca = cerca.slice(0, 3);
+    var h = d.hourly, ix = {}, k;
+    for (i = 0; i < h.time.length; i++) { k = String(h.time[i]).slice(0, 10); (ix[k] = ix[k] || []).push(i); }
+    var any = false;
+    for (var day in ix) {
+      if (!ix.hasOwnProperty(day) || !R.days[day]) { continue; }
+      var dd = { max: [0, 0], min: [0, 0] };
+      for (var c = 0; c < cerca.length; c++) {
+        var v = R.days[day][cerca[c].s.id];
+        if (!v) { continue; }
+        var w = 1 / Math.max(1, cerca[c].km * cerca[c].km);
+        for (var q in dd) { if (dd.hasOwnProperty(q) && v[q] && m[q] && m[q].use) { dd[q][0] += w * (v[q][0] - v[q][1]); dd[q][1] += w; } }
+      }
+      var dMx = dd.max[1] ? dd.max[0] / dd.max[1] : 0, dMn = dd.min[1] ? dd.min[0] / dd.min[1] : 0;
+      if (!dMx && !dMn) { continue; }
+      var hs = ix[day], lo = 99, hi = -99, j;
+      for (j = 0; j < hs.length; j++) { lo = Math.min(lo, raw[hs[j]]); hi = Math.max(hi, raw[hs[j]]); }
+      if (hs.length < 20 || hi - lo < 0.5) { continue; }
+      for (j = 0; j < hs.length; j++) { var f = (raw[hs[j]] - lo) / (hi - lo); out[hs[j]] = Math.round((raw[hs[j]] + dMn + (dMx - dMn) * f) * 10) / 10; }
+      var di = d.daily.time.indexOf(day);
+      if (di >= 0) { d.daily.temperature_2m_max[di] = Math.round((d.daily._rawMx[di] + dMx) * 10) / 10; d.daily.temperature_2m_min[di] = Math.round((d.daily._rawMn[di] + dMn) * 10) / 10; }
+      any = true;
+    }
+    if (any) { REGION_ON = { name: String(cerca[0].s.name).split(' - ')[0], km: cerca[0].km, n: cerca.length }; }
+  }
+  function distKm(a, b, c, e) {
+    var r = Math.PI / 180, x = Math.sin((c - a) * r / 2), y = Math.sin((e - b) * r / 2);
+    return 6371 * 2 * Math.asin(Math.sqrt(x * x + Math.cos(a * r) * Math.cos(c * r) * y * y));
   }
   function loadMos() {
     if (cfg.demo || !cfg.mosUrl) { return; }
@@ -397,7 +449,7 @@
       }
     }
     var el = $('bias');
-    if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + (BIAS_SRC || String(STN.station || 'la estación').replace(' aeropuerto', '')) : ''; }
+    if (el) { el.textContent = BIAS ? ' · ajustado ' + (BIAS.v > 0 ? '+' : '−') + fmtNum(Math.abs(BIAS.v), 1) + '° con ' + (BIAS_SRC || String(STN.station || 'la estación').replace(' aeropuerto', '')) : (REGION_ON ? ' · IA provincial (' + REGION_ON.name + ', ' + Math.round(REGION_ON.km) + ' km)' : ''); }
   }
 
   /* Niebla: el modelo la pone a veces sin que la haya. Si el aeropuerto de Reus (METAR, cada 30 min) mide
@@ -727,6 +779,7 @@
     loadMos();
     loadExtras();
     loadEstaciones();
+    loadRegion();
     if (cfg.calidadUrl) { getJSON(cfg.calidadUrl + '?t=' + Math.floor(Date.now() / 900000), function (c) { CALIDAD = c; }, function () { /* nada */ }); }
     if (cfg.verifUrl) { getJSON(cfg.verifUrl + '?t=' + Math.floor(Date.now() / 3600000), function (d) { VERIF = d; }, function () { /* sin verificación */ }); }
     if (!cfg.histUrl) { return; }
