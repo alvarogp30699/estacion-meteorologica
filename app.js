@@ -2517,7 +2517,15 @@
         mx = Math.max(mx, m); mn = Math.min(mn, m);
       }
     }
-    return { v: Math.round(v * 10) / 10, xe: o.temp, u6: u, tu: tu, mx: mx, mn: mn };
+    /* humedad: media de las dos si Cambrils tiene lectura de la misma hora */
+    var hm = null, hu6 = null;
+    if (ESTS && ESTS.stations && o.hum != null) {
+      for (i = 0; i < ESTS.stations.length; i++) {
+        var su = ESTS.stations[i];
+        if (su.id === 'U6' && su.hum != null && Math.abs(new Date(su.t).getTime() - tO) < 45 * 60000) { hu6 = su.hum; hm = (o.hum + su.hum) / 2; }
+      }
+    }
+    return { v: Math.round(v * 10) / 10, xe: o.temp, u6: u, tu: tu, mx: mx, mn: mn, hum: hm, hxe: o.hum, hu6: hu6 };
   }
   /* probabilidad de lluvia: por debajo del 5 % no se pone número (en la práctica es que no llueve) */
   function pTxt(p) { return p == null ? '--' : (p < 5 ? '–' : Math.round(p) + ' %'); }
@@ -2555,7 +2563,7 @@
       setTempSource(o, nc, sb);
       var wc = W && W.current, dl = W && W.daily;
       if (wc && dl) {
-        var fl = feelsLike(nc ? nc.v : ob.temp, o.hum, o.wind), mm = todayMaxMin(o, sb);
+        var fl = feelsLike(nc ? nc.v : ob.temp, sb && sb.hum != null ? sb.hum : o.hum, o.wind), mm = todayMaxMin(o, sb);
         $('range').textContent = 'Sensación ' + T1(fl != null ? fl : wc.apparent_temperature + (o.temp - wc.temperature_2m)) + '° · ' + mm;
       }
     }
@@ -2565,7 +2573,14 @@
         Math.round(o.wind) + ' <span class="u">km/h' + (dir != null ? ' ' + compass(dir) : '') + '</span>';
       if (o.gust != null) { setSub('wind-s', 'Rachas ' + Math.round(o.gust) + ' km/h', o.gust >= 50 ? 'warn' : ''); }
     }
-    if (o.hum != null) { $('hum').innerHTML = Math.round(o.hum) + ' <span class="u">%</span>'; }
+    var sbh = null;
+    try { sbh = salouBlend(o); } catch (eH2) { sbh = null; }
+    if (sbh && sbh.hum != null) {
+      $('hum').innerHTML = Math.round(sbh.hum) + ' <span class="u">%</span>';
+      var ta = sbh.v, g = Math.log(sbh.hum / 100) + 17.62 * ta / (243.12 + ta), dp = 243.12 * g / (17.62 - g);
+      setSub('hum-s', 'Media de ' + Math.round(sbh.hxe) + ' y ' + Math.round(sbh.hu6) + ' %', '');
+      $('hum-s').title = 'Salou: media de Tarragona (' + Math.round(sbh.hxe) + ' %) y Cambrils (' + Math.round(sbh.hu6) + ' %) · punto de rocío ' + T1(dp) + '°';
+    } else if (o.hum != null) { $('hum').innerHTML = Math.round(o.hum) + ' <span class="u">%</span>'; }
     if (o.pressure != null) { $('press').innerHTML = Math.round(o.pressure) + ' <span class="u">hPa</span>'; }
     if (o.rain_today != null) { $('rain').innerHTML = fmtNum(o.rain_today, 1) + ' <span class="u">mm</span>'; rainSource = 'estación'; }
     try { applyMeasuredRain(o); } catch (eR) { /* nada */ }
