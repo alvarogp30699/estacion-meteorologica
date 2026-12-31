@@ -362,7 +362,12 @@
   function rhDelta(que) {
     var R = REGION_H;
     if (isHome || !R || !R.stations || !R.start || !R.metrics || !R.metrics[que] || !R.metrics[que].use) { return null; }
+    var mq = R.metrics[que];
+    /* temperatura por horas: solo si mejora claramente (la máx/mín ya la corrige la IA por días, que acierta más) */
+    if (que === 't' && !(mq.unseen_ok && mq.mae_ia <= 0.9 * mq.mae_best)) { return null; }
     var ests = (REGION && REGION.stations) || [], cerca = [], lim = que === 'g' ? 15 : 25;
+    /* si en sitios sin estación no ha demostrado mejorar, solo muy cerca de una estación */
+    if (!mq.unseen_ok) { lim = 8; }
     for (var i = 0; i < ests.length; i++) {
       var s = ests[i], st = R.stations[s.id];
       if (!st || !st[que]) { continue; }
