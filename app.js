@@ -370,6 +370,20 @@
         for (var q in dd) { if (dd.hasOwnProperty(q) && v[q] && m[q] && m[q].use) { dd[q][0] += w * (v[q][0] - v[q][1]); dd[q][1] += w; } }
       }
       var dMx = dd.max[1] ? dd.max[0] / dd.max[1] : 0, dMn = dd.min[1] ? dd.min[0] / dd.min[1] : 0;
+      /* rachas: solo si hay una estación que mida rachas a menos de 15 km (en sitios sin estación la IA no mejora al modelo) */
+      if (m.gust && m.gust.use) {
+        var gw = 0, gr = 0;
+        for (c = 0; c < cerca.length; c++) {
+          var vg = R.days[day][cerca[c].s.id];
+          if (vg && vg.gust && vg.gust[1] > 5 && cerca[c].km <= 15) { var wg = 1 / Math.max(1, cerca[c].km * cerca[c].km); gr += wg * vg.gust[0] / vg.gust[1]; gw += wg; }
+        }
+        if (gw) {
+          var fg = Math.max(0.6, Math.min(1.3, gr / gw)), dgi = d.daily.time.indexOf(day);
+          if (dgi >= 0 && d.daily.wind_gusts_10m_max && d.daily._rawG) { d.daily.wind_gusts_10m_max[dgi] = Math.round(d.daily._rawG[dgi] * fg); }
+          if (h._rawHG) { for (j = 0; j < ix[day].length; j++) { h.wind_gusts_10m[ix[day][j]] = Math.round(h._rawHG[ix[day][j]] * fg); } }
+          any = true;
+        }
+      }
       if (!dMx && !dMn) { continue; }
       var hs = ix[day], lo = 99, hi = -99, j;
       for (j = 0; j < hs.length; j++) { lo = Math.min(lo, raw[hs[j]]); hi = Math.max(hi, raw[hs[j]]); }
