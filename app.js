@@ -2230,20 +2230,21 @@
     out[1].hist = hs;
     return { stations: out, updated: t };
   }
+  /* color de fondo de cada estación según su temperatura (mismos tonos que el resto de la app) */
+  function tempBg(t) { var c = tgColor(t == null ? 15 : t); return 'rgb(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ')'; }
   function tempCol(t) { return t == null ? '#9AA9C2' : (t < 5 ? '#7FB6FF' : (t < 12 ? '#5EC8FF' : (t < 20 ? '#3DDC84' : (t < 27 ? '#FFD166' : (t < 33 ? '#FF9F43' : '#FF6B6B'))))); }
   function drawStations() {
     if (!map) { return; }
     if (stnLayer) { map.removeLayer(stnLayer); stnLayer = null; }
     var b = $('stn-btn');
     if (b) { b.style.display = ESTS && ESTS.stations && ESTS.stations.length ? '' : 'none'; b.className = stnOn ? 'on' : ''; }
-    try { loadTempGrid(); } catch (eT) { /* nada */ }
     if (!stnOn || !ESTS || !ESTS.stations) { return; }
     if (!userMoved && map.getZoom() !== viewZoom()) { programmatic = true; map.setView([cfg.lat, cfg.lon], viewZoom(), { animate: false }); programmatic = false; }
     stnLayer = L.layerGroup();
     for (var i = 0; i < ESTS.stations.length; i++) {
       (function (s) {
         var old = Date.now() - new Date(s.t).getTime() > 3 * 3600000;
-        var html = '<div class="stn' + (old ? ' old' : '') + '"><b style="color:' + tempCol(s.temp) + '">' + T1(s.temp) + '°</b>' + (s.rain_today >= 0.1 ? '<i>' + fmtNum(s.rain_today, 1) + '</i>' : '') + '</div>';
+        var html = '<div class="stn' + (old ? ' old' : '') + '" style="background:' + tempBg(s.temp) + '"><b>' + T1(s.temp) + '°</b>' + (s.rain_today >= 0.1 ? '<i>💧' + fmtNum(s.rain_today, 1) + '</i>' : '') + '</div>';
         var m = L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: html }), keyboard: false, zIndexOffset: 500 });
         m.on('click', function (ev) { if (ev.originalEvent && ev.originalEvent.stopPropagation) { ev.originalEvent.stopPropagation(); } L.DomEvent.stop(ev); openStation(s); });
         stnLayer.addLayer(m);
