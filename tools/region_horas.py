@@ -94,7 +94,7 @@ def hora_de(t):
 # 1) medido: de 5 en 5 días, todas las estaciones
 hechos_o = 0
 while falta_o and time.time() - T0 < LIMITE_S * 0.45:
-    tramo = sorted(falta_o[:5])
+    tramo = sorted(falta_o[:5 if len(IDS) <= 60 else 3])
     a, b = tramo[0], (date.fromisoformat(tramo[-1]) + timedelta(days=1)).isoformat()
     filas, ok = [], True
     for k in range(0, len(IDS), 14):
@@ -146,10 +146,12 @@ print("Medido por horas: %d días nuevos, faltan %d" % (hechos_o, len(falta_o)))
 # 2) previsto (archivo previous-runs): de 10 en 10 días, de 10 en 10 estaciones
 hechos_p = 0
 while falta_p and time.time() - T0 < LIMITE_S * 0.8:
-    tramo = sorted(falta_p[:10])
+    tramo = sorted(falta_p[:10 if len(IDS) <= 60 else 4])
     a, b = tramo[0], tramo[-1]
     P, ok = {}, True
     for k in range(0, len(IDS), 10):
+        if time.time() - T0 > LIMITE_S * 0.9:  # no empezar otro grupo si no da tiempo (el tramo se repite en la próxima vuelta)
+            ok = False; break
         ids = IDS[k:k + 10]
         q = {"latitude": ",".join(str(POS[i]["lat"]) for i in ids), "longitude": ",".join(str(POS[i]["lon"]) for i in ids),
              "hourly": ",".join(v + "_previous_day1" for v in ("temperature_2m", "wind_speed_10m", "wind_gusts_10m")),
@@ -157,7 +159,7 @@ while falta_p and time.time() - T0 < LIMITE_S * 0.8:
         h = None
         for intento in range(3):
             try:
-                h = leer("https://previous-runs-api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q), 180); break
+                h = leer("https://previous-runs-api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q), 90); break
             except Exception as e:
                 print("Previsto por horas: fallo %d (%s)" % (intento + 1, e)); time.sleep(8)
         if h is None:

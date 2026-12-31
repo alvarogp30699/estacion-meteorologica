@@ -93,7 +93,7 @@ jobs:
         run: python3 -u tools/region_horas.py
       - name: IA por horas de Cataluña
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 14
         env:
           REGION: cataluna
           LIMITE_MIN: "6"
