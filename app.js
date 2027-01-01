@@ -4555,6 +4555,89 @@
     var col = ok === true ? '#3DDC84' : (ok === false ? '#FF7A6B' : '#FFB86B');
     return '<div class="st-r"><i style="background:' + col + '"></i><b>' + name + '</b><span>' + val + (note ? '<em>' + note + '</em>' : '') + '</span></div>';
   }
+  /* ===== Panel «Estado de las IA»: cada IA, su error frente a los modelos y si se usa ===== */
+  function openAiPanel() {
+    var grupos = [], g = null, off = VIG || {};
+    function G(nom) { g = { n: nom, r: [] }; grupos.push(g); }
+    /* mod, ia: error de los modelos y de la IA (menos es mejor); use: true/false/null (aprendiendo) */
+    function R(nom, mod, ia, u, use, dec, nota) {
+      if (mod == null && ia == null && use == null && !nota) { return; }
+      g.r.push({ n: nom, m: mod, i: ia, u: u || '', use: use, d: dec == null ? 1 : dec, nota: nota || '' });
+    }
+    function lead(P, k, q) { return P && P.metrics && P.metrics[k] && P.metrics[k][q] ? P.metrics[k][q] : null; }
+    var M = MOS || {}, mm = M.metrics || {}, mh = M.hourly || {};
+    G('Salou');
+    if (mm.max) { R('Máxima (mañana)', mm.max.mae_best, mm.max.mae_mos, '°', !!M.use && !(off.salou && off.salou.off)); }
+    if (mm.min) { R('Mínima (mañana)', mm.min.mae_best, mm.min.mae_mos, '°', !!M.use && !(off.salou && off.salou.off)); }
+    [2, 4, 7].forEach(function (k) { var a = lead(PLAZOS, k, 'max'), b = lead(PLAZOS, k, 'min');
+      if (a) { R('Máxima a ' + k + ' días', a.mae_best, a.mae_ia, '°', a.use && !(off.plazos && off.plazos.off)); }
+      if (b) { R('Mínima a ' + k + ' días', b.mae_best, b.mae_ia, '°', b.use && !(off.plazos && off.plazos.off)); } });
+    if (mh.temp) { R('Temperatura por horas', mh.temp.mae_best, mh.temp.mae_mos, '°', mh.temp.use); }
+    if (mh.wind) { R('Viento por horas', mh.wind.mae_best, mh.wind.mae_mos, ' km/h', mh.wind.use); }
+    if (mh.gust) { R('Rachas por horas', mh.gust.mae_best, mh.gust.mae_mos, ' km/h', mh.gust.use); }
+    if (HEXTRA && HEXTRA.hum) { R('Humedad por horas', HEXTRA.hum.mae_model, HEXTRA.hum.mae_ia, ' %', HEXTRA.hum.use); }
+    if (HEXTRA && HEXTRA.dir) { R('Dirección del viento', HEXTRA.dir.mae_model, HEXTRA.dir.mae_ia, '°', HEXTRA.dir.use, 0); }
+    if (M.rain) { R('¿Lloverá? (acierto)', M.rain.brier_models, M.rain.brier_ia, '', M.rain.use, 3); }
+    if (M.gust) { R('Racha máxima del día', M.gust.mae_best, M.gust.mae_ia, ' km/h', M.gust.use); }
+    if (M.sea && M.sea.wh) { R('Olas (boya)', M.sea.wh.mae_model, M.sea.wh.mae_ia, ' m', M.sea.wh.use, 2); }
+    if (M.sea && M.sea.sst) { R('Agua del mar (boya)', M.sea.sst.mae_model, M.sea.sst.mae_ia, '°', M.sea.sst.use, 2); }
+    [['Provincia de Tarragona', REGION, REGION_H, REGION_P, REGION_L, 'provincia'], ['Cataluña', REGION_CAT, REGION_H_CAT, REGION_P_CAT, REGION_L_CAT, 'cataluna']].forEach(function (z) {
+      G(z[0]);
+      var rm = (z[1] || {}).metrics || {}, hm = (z[2] || {}).metrics || {}, lm = (z[4] || {}).metrics || {}, ap = off[z[5]] && off[z[5]].off;
+      if (!z[1]) { R('Cargando…', null, null, '', null, 1, 'se carga unos segundos después'); return; }
+      if (rm.max) { R('Máxima (mañana)', rm.max.mae_best, rm.max.mae_ia, '°', rm.max.use && !ap); }
+      if (rm.min) { R('Mínima (mañana)', rm.min.mae_best, rm.min.mae_ia, '°', rm.min.use && !ap); }
+      if (rm.gust) { R('Racha máxima del día', rm.gust.mae_best, rm.gust.mae_ia, ' km/h', rm.gust.use); }
+      [2, 4, 7].forEach(function (k) { var a = lead(z[3], k, 'max'), b = lead(z[3], k, 'min');
+        if (a) { R('Máxima a ' + k + ' días', a.mae_model, a.mae_ia, '°', a.use && !ap); }
+        if (b) { R('Mínima a ' + k + ' días', b.mae_model, b.mae_ia, '°', b.use && !ap); } });
+      if (hm.t) { R('Temperatura por horas', hm.t.mae_best, hm.t.mae_ia, '°', !!(hm.t.unseen_ok && hm.t.mae_ia <= 0.9 * hm.t.mae_best), 1, hm.t.unseen_ok ? '' : 'solo junto a las estaciones'); }
+      if (hm.w) { R('Viento por horas', hm.w.mae_best, hm.w.mae_ia, ' km/h', hm.w.use); }
+      if (hm.g) { R('Rachas por horas', hm.g.mae_best, hm.g.mae_ia, ' km/h', hm.g.use); }
+      if (lm.prob) { R('¿Lloverá? (acierto)', lm.prob.brier_model, lm.prob.brier_ia, '', lm.prob.use, 3); }
+      if (lm.amount) { R('Cuánto lloverá', lm.amount.mae_model, lm.amount.mae_ia, ' mm', lm.amount.use); }
+    });
+    G('Mar y fenómenos');
+    if (BIA && BIA.buoys) { for (var bc in BIA.buoys) { var bv = BIA.buoys[bc]; if (bc === 'TARR') { continue; } var bn = bv.name.replace(/ \(.*\)$/, '');
+      if (bv.wh) { R('Olas · ' + bn, bv.wh.mae_model, bv.wh.mae_ia, ' m', bv.wh.use, 2); }
+      if (bv.sst) { R('Agua · ' + bn, bv.sst.mae_model, bv.sst.mae_ia, '°', bv.sst.use, 2); } } }
+    if (NIEBLA_R) { R('Niebla (aeropuertos)', NIEBLA_R.brier_model, NIEBLA_R.brier_ia, '', NIEBLA_R.use, 3); }
+    if (TORM) { R('Tormentas (aeropuertos)', TORM.brier_model, TORM.brier_ia, '', TORM.use, 4); }
+    if (NIEVE) { R('Nevada en la montaña', NIEVE.brier_model, NIEVE.brier_ia, '', NIEVE.brier_ia != null ? NIEVE.use : null, 3, NIEVE.brier_ia == null ? 'aprendiendo' : ''); }
+    if (RMIX && RMIX.stats) { var s60 = RMIX.stats['60'] || {}; R('Radar previsto + modelo', s60.mae_model, s60.mae_mix, ' mm/h', RMIX.ready ? true : null, 2, RMIX.ready ? '' : 'aprendiendo: ' + (s60.wet || 0) + ' de 200 casos con lluvia'); }
+    /* tabla */
+    var on = 0, tot = 0, html = '';
+    var sem = VIG && VIG.semana, sa = VIG && VIG.esta_semana, nv = { salou: 'Salou (mañana)', plazos: 'Salou a 2–4 días', provincia: 'Provincia', cataluna: 'Cataluña' };
+    function semTxt(S, tit) {
+      if (!S) { return ''; }
+      var l = [];
+      for (var k in nv) { var x = S[k]; if (x && x.days && x.mae_ia != null) { var mj = x.mae_model ? Math.round(100 * (x.mae_model - x.mae_ia) / x.mae_model) : 0;
+        l.push('<div class="ai-w"><b>' + nv[k] + '</b><span>IA ±' + fmtNum(x.mae_ia, 1) + '° · modelos ±' + fmtNum(x.mae_model, 1) + '° <i class="' + (mj > 0 ? 'up' : 'dn') + '">' + (mj > 0 ? mj + ' % mejor' : (mj < 0 ? -mj + ' % peor' : 'igual')) + '</i> · ' + x.days + ' d</span></div>'); } }
+      return '<div class="ai-g">' + tit + '</div>' + (l.length ? l.join('') : '<div class="ai-w"><span>Aún sin días comparados (se empieza a medir al día siguiente)</span></div>');
+    }
+    var d1 = sem ? parseLocal(sem.desde + 'T12:00') : null, d2 = sem ? parseLocal(sem.hasta + 'T12:00') : null;
+    var resumen = semTxt(sem, 'Semana pasada' + (d1 ? ' (' + d1.getDate() + '/' + (d1.getMonth() + 1) + ' – ' + d2.getDate() + '/' + (d2.getMonth() + 1) + ')' : '') + ': máx y mín reales frente a lo previsto') + semTxt(sa, 'Esta semana hasta ayer');
+    for (var gi = 0; gi < grupos.length; gi++) {
+      var gg = grupos[gi];
+      if (!gg.r.length) { continue; }
+      html += '<div class="ai-g">' + gg.n + '</div>';
+      for (var ri = 0; ri < gg.r.length; ri++) {
+        var x = gg.r[ri], est, cl;
+        tot++;
+        if (x.use === true) { est = 'en uso'; cl = 'ok'; on++; } else if (x.use === null) { est = 'aprendiendo'; cl = 'lr'; } else { est = 'no mejora'; cl = 'no'; }
+        var mj2 = x.m != null && x.i != null && x.m > 0 ? Math.round(100 * (x.m - x.i) / x.m) : null;
+        html += '<div class="ai-r ' + cl + '"><b>' + x.n + (x.nota ? '<em>' + x.nota + '</em>' : '') + '</b><span class="ai-v">' +
+          (x.m != null && x.i != null ? fmtNum(x.m, x.d) + ' → <strong>' + fmtNum(x.i, x.d) + x.u + '</strong>' + (mj2 != null ? '<i>' + (mj2 > 0 ? '−' + mj2 : '+' + (-mj2)) + ' %</i>' : '') : '—') +
+          '</span><span class="ai-s">' + est + '</span></div>';
+      }
+    }
+    var cab = '<div class="ai-top"><b>' + on + ' de ' + tot + '</b> IA en uso · las demás se prueban cada día y se encienden solas cuando mejoran a los modelos' +
+      (VIG ? '. Vigilancia en vivo: ' + (['salou', 'plazos', 'provincia', 'cataluna'].filter(function (k) { return VIG[k] && VIG[k].off; }).length ? '<b class="bad">alguna apagada</b>' : 'ninguna apagada') : '') + '</div>';
+    var ley = '<div class="ai-ley">Error medio: modelos → IA (menos es mejor). En lluvia, niebla, tormentas y nieve es el error de probabilidad (Brier).</div>';
+    showPanel(iconSvg('<path d="M9 3a3 3 0 0 0-3 3v1a3 3 0 0 0-2 5 3 3 0 0 0 2 5v1a3 3 0 0 0 6 0V3"/><path d="M15 3a3 3 0 0 1 3 3v1a3 3 0 0 1 2 5 3 3 0 0 1-2 5v1a3 3 0 0 1-6 0"/>', '#B48CFF'), 'Inteligencia artificial', 'Estado de las IA',
+      '<button type="button" class="ai-back" id="ai-back">← Diagnóstico</button>' + cab + resumen + html + ley);
+    var bk = $('ai-back'); if (bk) { bk.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } openStatusPanel(); }; }
+  }
   function openStatusPanel() {
     var n = Date.now(), r = '', t;
     r += stRow('Conexión', navigator.onLine !== false && !lastError, navigator.onLine === false ? 'sin red' : (lastError ? 'falla la descarga · reintentando' : 'bien'));
@@ -4644,7 +4727,8 @@
     for (var qi = 0; qi < QC.length; qi++) { r += '<div class="st-q">⚠ ' + QC[qi] + '</div>'; }
     r += stRow('Ubicación', true, esc(cfg.name) + (isHome ? ' · zona de casa' : ' · fuera de casa'));
     r += stRow('Versión', true, APP_V ? APP_V.slice(6, 8) + '/' + APP_V.slice(4, 6) + ' ' + APP_V.slice(8, 10) + ':' + APP_V.slice(10, 12) + ' UTC' : '—');
-    showPanel(iconSvg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', '#5EC8FF'), 'Diagnóstico', 'Estado de los datos', '<div class="st-list">' + r + '</div>');
+    showPanel(iconSvg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', '#5EC8FF'), 'Diagnóstico', 'Estado de los datos', '<button type="button" class="ai-open" id="ai-open">🧠 Estado de las IA y acierto semanal →</button><div class="st-list">' + r + '</div>');
+    var ao = $('ai-open'); if (ao) { ao.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } openAiPanel(); }; }
   }
 
   /* Si falla, vuelve a probar a los 30 s, 1, 2 y 5 min; si va bien, a la frecuencia normal */
