@@ -1,0 +1,82 @@
+name: Relleno de archivos grandes de las IA (aparte, en paralelo)
+
+# Descarga los archivos largos (plazos y lluvia de la provincia y Cataluña) sin alargar la descarga de cada
+# 15 min. Mientras falte algo, se relanza sola; cuando está todo, una vez al día entrena y prevé.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 3,15 * * *"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: relleno
+  cancel-in-progress: false
+
+jobs:
+  relleno:
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Árboles de decisión (scikit-learn)
+        run: pip install --quiet scikit-learn
+      - name: IA por plazos de la provincia (días 2 a 7)
+        continue-on-error: true
+        timeout-minutes: 14
+        env:
+          REGION: tarragona
+          LIMITE_MIN: "10"
+        run: python3 -u tools/region_plazos.py
+      - name: IA de lluvia de la provincia
+        continue-on-error: true
+        timeout-minutes: 14
+        env:
+          REGION: tarragona
+          LIMITE_MIN: "10"
+        run: python3 -u tools/region_lluvia.py
+      - name: IA por plazos de Cataluña (días 2 a 7)
+        continue-on-error: true
+        timeout-minutes: 13
+        env:
+          REGION: cataluna
+          LIMITE_MIN: "9"
+        run: python3 -u tools/region_plazos.py
+      - name: IA de lluvia de Cataluña
+        continue-on-error: true
+        timeout-minutes: 13
+        env:
+          REGION: cataluna
+          LIMITE_MIN: "9"
+        run: python3 -u tools/region_lluvia.py
+      - name: Guardar
+        if: always()
+        run: |
+          for f in region_lluvia.json datos/region_lluvia region_lluvia_cat.json datos/region_lluvia_cat region_plazos.json datos/region_plazos region_plazos_cat.json datos/region_plazos_cat; do [ -e "$f" ] && git add "$f"; done
+          if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
+          git config user.name "avisos-bot"
+          git config user.email "avisos-bot@users.noreply.github.com"
+          git commit -m "Relleno de archivos de las IA $(date -u +%H:%M)"
+          for i in 1 2 3; do git pull --rebase -X theirs origin main && git push && break; sleep 10; done
+      - name: Relanzarse si aún falta algo
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          falta=$(python3 -c "
+          import json
+          n=0
+          for z in ('region_plazos','region_plazos_cat','region_lluvia','region_lluvia_cat'):
+              try: n+=len(json.load(open('datos/%s/estado.json'%z)).get('cola') or [])
+              except Exception: pass
+          print(n)")
+          echo "Lotes pendientes: $falta"
+          if [ "$falta" -gt 0 ]; then sleep 60; gh workflow run relleno.yml -R "$REPO" --ref main; fi
