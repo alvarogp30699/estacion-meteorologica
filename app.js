@@ -213,7 +213,7 @@
     return 'https://api.open-meteo.com/v1/forecast' +
       '?latitude=' + cfg.lat + '&longitude=' + cfg.lon +
       '&current=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl' +
-      '&hourly=temperature_2m,apparent_temperature,cloud_cover,precipitation_probability,precipitation,weather_code,is_day,pressure_msl,cape,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,visibility,uv_index' +
+      '&hourly=temperature_2m,apparent_temperature,cloud_cover,precipitation_probability,precipitation,weather_code,is_day,pressure_msl,cape,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,visibility,uv_index,shortwave_radiation' +
       '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max,wind_gusts_10m_max,wind_speed_10m_max,wind_direction_10m_dominant,daylight_duration' +
       '&minutely_15=precipitation&past_minutely_15=1&forecast_minutely_15=8' +
       '&past_hours=24&forecast_hours=120' +
@@ -478,9 +478,34 @@
   }
   var REGION_H = null, REGION_H_CAT = null, REGION_G = {}, REGION_H_ON = false, DUELO = null;
   /* primero la de la provincia de Tarragona; si no hay estaciones cerca, la de Cataluña */
+  /* sol y nubes: la IA corrige la radiación solar de cada hora (estaciones de Meteocat que la miden, también en casa);
+     con esa corrección se ajustan el índice UV y las nubes de las horas de día */
+  function sunAI(d) {
+    var h = d.hourly, dl = d.daily, i;
+    if (!h || !h.shortwave_radiation) { return; }
+    if (!h._rawCC) { h._rawCC = h.cloud_cover.slice(); h._rawUV = (h.uv_index || []).slice(); if (dl && dl.uv_index_max) { dl._rawUVM = dl.uv_index_max.slice(); } }
+    h.cloud_cover = h._rawCC.slice(); if (h.uv_index) { h.uv_index = h._rawUV.slice(); } if (dl && dl._rawUVM) { dl.uv_index_max = dl._rawUVM.slice(); }
+    SUN_ON = false;
+    var fr = rhDelta('r');
+    if (!fr) { return; }
+    var uvm = {};
+    for (i = 0; i < h.time.length; i++) {
+      var rm = h.shortwave_radiation[i], dr = fr(h.time[i]);
+      if (dr == null || rm == null || rm < 60) { continue; }
+      var ratio = Math.max(0.15, Math.min(1.6, (rm + dr) / rm));
+      if (h.uv_index && h.uv_index[i] != null) { h.uv_index[i] = Math.round(h.uv_index[i] * ratio * 10) / 10; }
+      h.cloud_cover[i] = Math.max(0, Math.min(100, Math.round(h.cloud_cover[i] - 90 * (ratio - 1))));
+      SUN_ON = true;
+    }
+    if (SUN_ON && dl && dl.uv_index_max && h.uv_index) {
+      for (i = 0; i < h.time.length; i++) { var dk = String(h.time[i]).slice(0, 10); uvm[dk] = Math.max(uvm[dk] || 0, h.uv_index[i] || 0); }
+      for (var j = 0; j < dl.time.length; j++) { if (uvm[dl.time[j]] != null && uvm[dl.time[j]] > 0) { dl.uv_index_max[j] = uvm[dl.time[j]]; } }
+    }
+  }
+  var SUN_ON = false;
   function rhDelta(que) { return rhDeltaWith(REGION_H, REGION, que) || rhDeltaWith(REGION_H_CAT, REGION_CAT, que); }
   function rhDeltaWith(R, RD, que) {
-    if (isHome || !R || !R.stations || !R.start || !R.metrics || !R.metrics[que] || !R.metrics[que].use) { return null; }
+    if ((isHome && que !== 'r') || !R || !R.stations || !R.start || !R.metrics || !R.metrics[que] || !R.metrics[que].use) { return null; }
     var mq = R.metrics[que];
     /* temperatura por horas: solo si mejora claramente (la máx/mín ya la corrige la IA por días, que acierta más) */
     if (que === 't' && !(mq.unseen_ok && mq.mae_ia <= 0.9 * mq.mae_best)) { return null; }
@@ -730,6 +755,7 @@
     try { mosRainGust(d); } catch (eG) { MOS_R = false; MOS_G = false; }
     try { mosHourRainGust(d); } catch (eH) { /* nada */ }
     try { extraHours(d); } catch (eXH) { /* nada */ }
+    try { sunAI(d); } catch (eSun) { SUN_ON = false; }
     try { regionAfter(d); } catch (eRA) { /* nada */ }
     W = d;
     var cur = d.current, h = d.hourly, dl = d.daily;
@@ -4593,6 +4619,8 @@
     if (mh.temp) { R('Temperatura por horas', mh.temp.mae_best, mh.temp.mae_mos, '°', mh.temp.use); }
     if (mh.wind) { R('Viento por horas', mh.wind.mae_best, mh.wind.mae_mos, ' km/h', mh.wind.use); }
     if (mh.gust) { R('Rachas por horas', mh.gust.mae_best, mh.gust.mae_mos, ' km/h', mh.gust.use); }
+    var rr0 = REGION_H && REGION_H.metrics && REGION_H.metrics.r;
+    R('Sol y nubes (radiación)', rr0 ? rr0.mae_best : null, rr0 ? rr0.mae_ia : null, ' W/m²', rr0 ? rr0.use : null, 0, rr0 ? 'con las estaciones de alrededor' : 'descargando la radiación de las estaciones');
     if (HEXTRA && HEXTRA.hum) { R('Humedad por horas', HEXTRA.hum.mae_model, HEXTRA.hum.mae_ia, ' %', HEXTRA.hum.use); }
     if (HEXTRA && HEXTRA.dir) { R('Dirección del viento', HEXTRA.dir.mae_model, HEXTRA.dir.mae_ia, '°', HEXTRA.dir.use, 0); }
     if (M.rain) { R('¿Lloverá? (acierto)', M.rain.brier_models, M.rain.brier_ia, '', M.rain.use, 3); }
@@ -4613,6 +4641,7 @@
       if (hm.t) { R('Temperatura por horas', hm.t.mae_best, hm.t.mae_ia, '°', !!(hm.t.unseen_ok && hm.t.mae_ia <= 0.9 * hm.t.mae_best), 1, hm.t.unseen_ok ? '' : 'solo junto a las estaciones'); }
       if (hm.w) { R('Viento por horas', hm.w.mae_best, hm.w.mae_ia, ' km/h', hm.w.use); }
       if (hm.g) { R('Rachas por horas', hm.g.mae_best, hm.g.mae_ia, ' km/h', hm.g.use); }
+      R('Sol y nubes (radiación)', hm.r ? hm.r.mae_best : null, hm.r ? hm.r.mae_ia : null, ' W/m²', hm.r ? hm.r.use : null, 0, hm.r ? '' : 'descargando la radiación de las estaciones');
       R('Lluvia por horas (acierto)', hm.p ? hm.p.mae_best : null, hm.p ? hm.p.mae_ia : null, '', hm.p ? hm.p.use : null, 3, hm.p ? '' : 'descargando la lluvia de las estaciones');
       R('Humedad por horas', hm.h ? hm.h.mae_best : null, hm.h ? hm.h.mae_ia : null, ' %', hm.h ? hm.h.use : null, 1, hm.h ? '' : 'descargando la humedad de las estaciones');
       R('Dirección del viento', hm.d ? hm.d.mae_best : null, hm.d ? hm.d.mae_ia : null, '°', hm.d ? hm.d.use : null, 0, hm.d ? '' : 'descargando la dirección de las estaciones');
