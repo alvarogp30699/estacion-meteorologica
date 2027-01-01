@@ -2823,7 +2823,7 @@
       var hh = new Date(G.times[ti]);
       fogGridLayer = L.imageOverlay(cv.toDataURL(), [[G.lat0 - G.d / 2, G.lon0 - G.d / 2], [G.lat0 + (G.ny - 0.5) * G.d, G.lon0 + (G.nx - 0.5) * G.d]], { opacity: 0.85, interactive: false, className: 'fog-grid' }).addTo(map);
       var el = fogGridLayer.getElement(); if (el) { el.style.imageRendering = 'auto'; el.style.filter = 'blur(6px)'; }
-      txt.push(alguno ? 'Gris: niebla probable a las ' + pad(hh.getHours()) + ' h (IA)' : 'Sin niebla prevista a las ' + pad(hh.getHours()) + ' h');
+      if (alguno) { txt.push('🌫️ gris: niebla probable a las ' + pad(hh.getHours()) + ' h'); }  /* sin niebla: sin leyenda, así no tapa el mapa */
     }
     /* 2) aeropuertos: medido ahora y lo que prevé la IA las próximas 12 h */
     fogLayer = L.layerGroup();
@@ -2845,7 +2845,8 @@
     }
     fogLayer.addTo(map);
     /* 3) de noche: satélite de niebla y nubes bajas (EUMETSAT, «Night Microphysics»); de día se ve en «Nubes» */
-    if (!cfg.demo && fogDark()) {
+    /* el satélite de niebla teñía todo el mapa de azul de noche y no distinguía bien la niebla: quitado (la IA y los METAR bastan) */
+    if (false && !cfg.demo && fogDark()) {
       var bnd = map.getBounds().pad(0.25), sz = map.getSize(), sw = L.CRS.EPSG3857.project(bnd.getSouthWest()), ne = L.CRS.EPSG3857.project(bnd.getNorthEast());
       var url = 'https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_fog&styles=&crs=EPSG:3857&bbox=' +
         [sw.x, sw.y, ne.x, ne.y].map(function (v) { return Math.round(v); }).join(',') + '&width=' + Math.min(1024, Math.round(sz.x * 1.1)) + '&height=' + Math.min(1024, Math.round(sz.y * 1.1)) + '&format=image/jpeg&_t=' + Math.floor(Date.now() / 900000);
@@ -2886,7 +2887,7 @@
         tsLayer.addLayer(mk);
       })(A[a]);
     }
-    LEG_TS.push(T.use ? (hay ? '⛈ Tormentas: probabilidad máxima en 24 h (IA)' : '⛈ Sin tormentas previstas en 24 h') : '⛈ IA de tormentas aprendiendo');
+    if (T.use && hay) { LEG_TS.push('⛈ probabilidad de tormenta (24 h)'); }
     var N = NIEVE || {}, Z = N.zones || [], nv = false, dn = now(), hoyK = dn.getFullYear() + '-' + pad(dn.getMonth() + 1) + '-' + pad(dn.getDate());
     for (var z = 0; z < Z.length; z++) {
       (function (zn) {
@@ -2917,7 +2918,7 @@
         nv = true;
       }
     }
-    LEG_TS.push(nv ? '❄ Cota de nieve prevista · círculos: nevada probable (IA)' : '❄ Sin nieve prevista en la montaña');
+    if (nv) { LEG_TS.push('❄ cota de nieve · círculos: nevada probable'); }
     tsLayer.addTo(map);
     mapLegend();
   }
