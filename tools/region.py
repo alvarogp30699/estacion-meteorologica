@@ -364,6 +364,20 @@ if n_dias >= 120:
         res["metrics"][que] = {"best": NOMBRE[mejor], "mae_best": round(base, 2), "mae_ia": round(e_ia, 2), "method": metodo,
                                "unseen_mae_best": None if base2 is None else round(base2, 2), "unseen_mae_ia": None if e_new is None else round(e_new, 2),
                                "stations_better": mejora, "stations": len(por_est), "test_days": 60, "use": e_ia < base}
+        # avisos propios: ¿la IA detecta los días de riesgo (racha ≥ 70 km/h, helada ≤ 0 °C) mejor que el mejor modelo?
+        # se mide con el índice de éxito (aciertos / (aciertos + falsas alarmas + fallos)); el modelo de prueba es el que no ha visto esos días
+        if que in ("gust", "min") and pru:
+            um = 70.0 if que == "gust" else 0.0
+            ev = (lambda v: v >= um) if que == "gust" else (lambda v: v <= um)
+            fnp = elegir(ent, pru, ent)[0]
+            def csi(pred):
+                a_ = sum(1 for p_, f in zip(pred, pru) if ev(p_) and ev(f[2])); b_ = sum(1 for p_, f in zip(pred, pru) if ev(p_) and not ev(f[2]))
+                c_ = sum(1 for p_, f in zip(pred, pru) if not ev(p_) and ev(f[2]))
+                return (a_ / float(a_ + b_ + c_) if a_ + b_ + c_ else None), a_ + c_
+            ci, n_ev = csi([fnp(f[1]) for f in pru]); cm, _ = csi([f[1][k] for f in pru])
+            res["metrics"][que]["event"] = {"umbral": um, "casos": n_ev, "csi_ia": None if ci is None else round(ci, 2), "csi_model": None if cm is None else round(cm, 2),
+                                            "use": bool(n_ev >= 5 and ci is not None and (cm is None or ci >= cm))}
+            print("Avisos propios %s (%s): %d casos · IA %s · modelo %s" % (que, um, n_ev, ci, cm))
         # margen de 8 de cada 10 veces: la forma de los errores de la prueba, escalada al error medio honesto
         ab_ = sorted(abs(fn(f[1]) - f[2]) for f in pru); m_ab = sum(ab_) / len(ab_)
         if m_ab > 0:

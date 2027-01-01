@@ -2401,6 +2401,25 @@
     return r;
   }
 
+  /* --- Avisos propios de la IA: rachas ≥ 70 km/h o helada (≤ 0 °C) en hoy, mañana o pasado, con los valores ya
+     corregidos por la IA. Solo si la IA detecta esos días igual o mejor que los modelos (índice de éxito medido) --- */
+  function aiAlerts() {
+    var out = [], dl = W && W.daily;
+    if (!dl || !dl.time) { return out; }
+    var RZ = isHome || (REGION_ON && REGION_ON.label === 'IA provincial') ? REGION : (REGION_ON ? REGION_CAT : null);
+    var mt = RZ && RZ.metrics;
+    if (!mt) { return out; }
+    var nd = now(), hoyK = nd.getFullYear() + '-' + pad(nd.getMonth() + 1) + '-' + pad(nd.getDate());
+    var cuando = function (j) { return dl.time[j] === hoyK ? 'hoy' : (j > 0 && dl.time[j - 1] === hoyK ? 'mañana' : DOW_LONG[parseLocal(dl.time[j] + 'T12:00').getDay()]); };
+    var j0 = Math.max(0, dl.time.indexOf(hoyK));
+    var eg = mt.gust && mt.gust.event, en = mt.min && mt.min.event, gDone = false, nDone = false;
+    for (var j = j0; j < Math.min(dl.time.length, j0 + 3); j++) {
+      if (!gDone && eg && eg.use && dl.wind_gusts_10m_max && dl.wind_gusts_10m_max[j] >= eg.umbral) { out.push({ t: 'Aviso de la IA: rachas de ' + Math.round(dl.wind_gusts_10m_max[j]) + ' km/h ' + cuando(j), i: '🌬' }); gDone = true; }
+      if (!nDone && en && en.use && dl.temperature_2m_min && dl.temperature_2m_min[j] <= en.umbral) { out.push({ t: 'Aviso de la IA: helada ' + cuando(j) + ' (mín ' + fmtNum(dl.temperature_2m_min[j], 0) + '°)', i: '❄' }); nDone = true; }
+    }
+    return out;
+  }
+
   /* --- Cota de nieve: zona de montaña más cercana (isoterma 0 °C − 300 m en horas de precipitación) --- */
   function snowInfo() {
     var N = NIEVE;
@@ -2455,6 +2474,8 @@
     var f = fogInfo();
     if (isHome && f.now && f.now.fog) { hi.push({ t: 'Niebla en Reus ahora: visibilidad ' + visTxt(f.now.km), i: '🌫' }); }
     else if (f.fc >= 0) { out.push({ t: 'Posible niebla hacia las ' + hNum(f.fc) + ' h' + (f.ia ? ' (' + Math.round(f.p * 100) + ' %, IA)' : ''), i: '🌫' }); }
+    var ai = aiAlerts();
+    for (var ak = 0; ak < ai.length; ak++) { hi.push(ai[ak]); }
     var sn = snowInfo();
     if (sn) { (sn.cota <= 800 ? hi : out).push({ t: 'Cota de nieve ' + sn.dw + ': ' + sn.cota + ' m en ' + sn.zona + (sn.cm >= 1 ? ' (' + Math.round(sn.cm) + ' cm arriba)' : '') + (sn.p != null ? ' · IA ' + Math.round(sn.p * 100) + ' % de nevada' : ''), i: '❄' }); }
     var ts = stormInfo();
@@ -4604,9 +4625,9 @@
     var grupos = [], g = null, off = VIG || {};
     function G(nom) { g = { n: nom, r: [] }; grupos.push(g); }
     /* mod, ia: error de los modelos y de la IA (menos es mejor); use: true/false/null (aprendiendo) */
-    function R(nom, mod, ia, u, use, dec, nota) {
+    function R(nom, mod, ia, u, use, dec, nota, hb) {
       if (mod == null && ia == null && use == null && !nota) { return; }
-      g.r.push({ n: nom, m: mod, i: ia, u: u || '', use: use, d: dec == null ? 1 : dec, nota: nota || '' });
+      g.r.push({ n: nom, m: mod, i: ia, u: u || '', use: use, d: dec == null ? 1 : dec, nota: nota || '', hb: !!hb });
     }
     function lead(P, k, q) { return P && P.metrics && P.metrics[k] && P.metrics[k][q] ? P.metrics[k][q] : null; }
     var M = MOS || {}, mm = M.metrics || {}, mh = M.hourly || {};
@@ -4652,6 +4673,12 @@
     if (BIA && BIA.buoys) { for (var bc in BIA.buoys) { var bv = BIA.buoys[bc]; if (bc === 'TARR') { continue; } var bn = bv.name.replace(/ \(.*\)$/, '');
       if (bv.wh) { R('Olas · ' + bn, bv.wh.mae_model, bv.wh.mae_ia, ' m', bv.wh.use, 2); }
       if (bv.sst) { R('Agua · ' + bn, bv.sst.mae_model, bv.sst.mae_ia, '°', bv.sst.use, 2); } } }
+    [['provincia', REGION], ['Cataluña', REGION_CAT]].forEach(function (zz) {
+      var mt = zz[1] && zz[1].metrics; if (!mt) { return; }
+      var e1 = mt.gust && mt.gust.event, e2 = mt.min && mt.min.event;
+      if (e1) { R('Aviso rachas ≥ 70 · ' + zz[0], e1.csi_model, e1.csi_ia, '', e1.casos >= 5 ? e1.use : null, 2, e1.casos < 5 ? 'pocos casos para probar (' + e1.casos + ')' : 'índice de éxito (más es mejor)', true); }
+      if (e2) { R('Aviso helada · ' + zz[0], e2.csi_model, e2.csi_ia, '', e2.casos >= 5 ? e2.use : null, 2, e2.casos < 5 ? 'pocos casos para probar (' + e2.casos + ')' : 'índice de éxito (más es mejor)', true); }
+    });
     if (NIEBLA_R) { R('Niebla (aeropuertos)', NIEBLA_R.brier_model, NIEBLA_R.brier_ia, '', NIEBLA_R.use, 3); }
     if (TORM) { R('Tormentas (aeropuertos)', TORM.brier_model, TORM.brier_ia, '', TORM.use, 4); }
     if (NIEVE) { R('Nevada en la montaña', NIEVE.brier_model, NIEVE.brier_ia, '', NIEVE.brier_ia != null ? NIEVE.use : null, 3, NIEVE.brier_ia == null ? 'aprendiendo' : ''); }
@@ -4676,9 +4703,9 @@
         var x = gg.r[ri], est, cl;
         tot++;
         if (x.use === true) { est = 'en uso'; cl = 'ok'; on++; } else if (x.use === null) { est = 'aprendiendo'; cl = 'lr'; } else { est = 'no mejora'; cl = 'no'; }
-        var mj2 = x.m != null && x.i != null && x.m > 0 ? Math.round(100 * (x.m - x.i) / x.m) : null;
+        var mj2 = x.m != null && x.i != null && x.m > 0 ? Math.round(100 * (x.hb ? x.i - x.m : x.m - x.i) / x.m) : null;
         html += '<div class="ai-r ' + cl + '"><b>' + x.n + (x.nota ? '<em>' + x.nota + '</em>' : '') + '</b><span class="ai-v">' +
-          (x.m != null && x.i != null ? fmtNum(x.m, x.d) + ' → <strong>' + fmtNum(x.i, x.d) + x.u + '</strong>' + (mj2 != null ? '<i>' + (mj2 > 0 ? '−' + mj2 : '+' + (-mj2)) + ' %</i>' : '') : '—') +
+          (x.m != null && x.i != null ? fmtNum(x.m, x.d) + ' → <strong>' + fmtNum(x.i, x.d) + x.u + '</strong>' + (mj2 != null ? '<i>' + (mj2 > 0 ? (x.hb ? '+' : '−') + mj2 : (x.hb ? '−' : '+') + (-mj2)) + ' %</i>' : '') : '—') +
           '</span><span class="ai-s">' + est + '</span></div>';
       }
     }
