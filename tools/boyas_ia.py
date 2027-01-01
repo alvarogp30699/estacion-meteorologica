@@ -50,7 +50,8 @@ def guardar(p, x):
 
 
 prev = cargar(OUT, {})
-if prev.get("trainedOn") == ahora.date().isoformat() and (ahora - datetime.fromisoformat(prev["updated"])).total_seconds() < 6 * 3600:
+cargado = all(cargar(os.path.join(D, b[0] + "_obs.json"), {}).get("_relleno") for b in BOYAS)
+if cargado and prev.get("trainedOn") == ahora.date().isoformat() and (ahora - datetime.fromisoformat(prev["updated"])).total_seconds() < 6 * 3600:
     print("IA del mar de las boyas: hecha hace poco"); sys.exit(0)
 
 HIST = cargar(os.path.join("datos", "boyas_historia.json"), {})
@@ -66,7 +67,7 @@ for code, nom, lat, lon in BOYAS:
         fin = datetime.fromisoformat(O["_hasta"] + "T00:00:00+00:00") if O.get("_hasta") else ahora
         desde = ahora - timedelta(days=365)
         try:
-            for _ in range(2):
+            for _ in range(4):
                 if fin <= desde:
                     O["_relleno"] = True; break
                 ini = max(desde, fin - timedelta(days=31))
