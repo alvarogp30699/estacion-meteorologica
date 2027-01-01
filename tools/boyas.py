@@ -91,6 +91,18 @@ def main():
     desde = ahora - timedelta(hours=36)
     res = {"source": "ICATMAR (CC-BY-4.0)", "updated": ahora.replace(microsecond=0).isoformat(),
            "buoys": [una(c, n, la, lo, desde, pv.get(c, {})) for c, n, la, lo in BOYAS]}
+    # control de calidad: el agua no cambia de golpe; una boya que se aparta más de 3° de la mediana de las demás
+    # (p. ej. 9,9° en Barcelona con el resto a 14–15°) se descarta y se queda con su último dato bueno
+    ts = sorted(b["temp"] for b in res["buoys"] if b.get("temp") is not None)
+    for b in res["buoys"]:
+        otras = [b2["temp"] for b2 in res["buoys"] if b2 is not b and b2.get("temp") is not None]
+        if b.get("temp") is not None and len(otras) >= 2:
+            med = sorted(otras)[len(otras) // 2]
+            if abs(b["temp"] - med) > 3:
+                print("Boya", b["name"], "descartada:", b["temp"], "° frente a", med, "° de las demás")
+                p0 = pv.get(b["id"], {})
+                ok_prev = p0.get("temp") is not None and abs(p0["temp"] - med) <= 3
+                b["temp"], b["time"] = (p0["temp"], p0["time"]) if ok_prev else (None, None)
     json.dump(res, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     # se guarda la historia por horas de cada boya (para que la IA del mar aprenda también lejos de Tarragona)
     H = os.path.join("datos", "boyas_historia.json")
