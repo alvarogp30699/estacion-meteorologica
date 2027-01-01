@@ -31,9 +31,9 @@ T0 = time.time()
 LIMITE_S = int(os.environ.get("LIMITE_MIN", "6")) * 60
 # variables de la XEMA (lecturas cada 30 min): temperatura, viento y racha (a varias alturas según la estación)
 V_T, V_W, V_G = ["32"], ["30", "48", "46"], ["50", "53", "56"]
-VARS_H = ("temperature_2m", "wind_speed_10m", "wind_gusts_10m", "relative_humidity_2m", "wind_direction_10m")
-QUES = ("t", "w", "g", "h", "u", "v")
-V_H, V_D = ["33"], ["31", "49", "47"]  # humedad relativa y dirección del viento (misma altura que la velocidad)
+VARS_H = ("temperature_2m", "wind_speed_10m", "wind_gusts_10m", "relative_humidity_2m", "wind_direction_10m", "precipitation")
+QUES = ("t", "w", "g", "h", "u", "v", "p")
+V_H, V_D, V_P = ["33"], ["31", "49", "47"], ["35"]  # humedad relativa y dirección del viento (misma altura que la velocidad)
 
 
 def leer(url, t=120):
@@ -65,7 +65,7 @@ def por_dia(carpeta):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.date()
 est = cargar(os.path.join(D, "estado.json"), {})
-if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("sin") == 4 and not os.environ.get("HORAS_DESDE_DIAS"):
+if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("sin") == 5 and not os.environ.get("HORAS_DESDE_DIAS"):
     print("IA por horas de la provincia: ya hecha hoy")
     sys.exit(0)
 ests = cargar(os.path.join("datos", CONF[2], "estaciones.json"), [])
@@ -91,8 +91,8 @@ def formato_nuevo(ruta, comas):
             return False
 
 
-tiene_o = {f[:10] for f in os.listdir(OBS_D) if formato_nuevo(os.path.join(OBS_D, f), 4)} if os.path.isdir(OBS_D) else set()
-tiene_p = {f[:10] for f in os.listdir(PREV_D) if formato_nuevo(os.path.join(PREV_D, f), 19)} if os.path.isdir(PREV_D) else set()
+tiene_o = {f[:10] for f in os.listdir(OBS_D) if formato_nuevo(os.path.join(OBS_D, f), 5)} if os.path.isdir(OBS_D) else set()
+tiene_p = {f[:10] for f in os.listdir(PREV_D) if formato_nuevo(os.path.join(PREV_D, f), 23)} if os.path.isdir(PREV_D) else set()
 dias = []
 d_ = INICIO
 while d_ < hoy:
@@ -125,7 +125,7 @@ while falta_o and time.time() - T0 < LIMITE_S * 0.45:
                 r = leer("https://analisi.transparenciacatalunya.cat/resource/nzvn-apee.json?" + urllib.parse.urlencode({
                     "$select": "codi_estacio, codi_variable, data_lectura, valor_lectura",
                     "$where": "codi_estacio in(%s) AND data_lectura > '%sT00:00:00' AND data_lectura <= '%sT00:00:00' AND codi_variable in(%s)" % (
-                        ",".join("'%s'" % i for i in IDS[k:k + 14]), a, b, ",".join("'%s'" % v for v in V_T + V_W + V_G + V_H + V_D)),
+                        ",".join("'%s'" % i for i in IDS[k:k + 14]), a, b, ",".join("'%s'" % v for v in V_T + V_W + V_G + V_H + V_D + V_P)),
                     "$limit": 50000, "$offset": off}), 90)
             except Exception as e:
                 print("Medido por horas: falló", a, e); ok = False; break
@@ -149,6 +149,8 @@ while falta_o and time.time() - T0 < LIMITE_S * 0.45:
             pr = V_W.index(v)
             if pr <= s.get("wp", 9):
                 s["w"], s["wp"] = round(x * 3.6, 1), pr
+        elif v in V_P:
+            s["p"] = round(s.get("p", 0.0) + x, 1)  # lluvia de cada media hora: se suma la hora
         elif v in V_H and t[14:16] == "00":
             s["h"] = x
         elif v in V_D and t[14:16] == "00":
@@ -164,7 +166,7 @@ while falta_o and time.time() - T0 < LIMITE_S * 0.45:
     for dd in tramo:
         dia = {}
         for c, hh in H.get(dd, {}).items():
-            dia[c] = {k: [v.get("t"), v.get("w"), v.get("g"), v.get("h"), v.get("d")] for k, v in hh.items()}
+            dia[c] = {k: [v.get("t"), v.get("w"), v.get("g"), v.get("h"), v.get("d"), v.get("p")] for k, v in hh.items()}
         guardar(os.path.join(OBS_D, dd + ".json"), dia)
         falta_o.remove(dd); hechos_o += 1
 est["obs_dia"] = hoy.isoformat()
@@ -235,7 +237,19 @@ def rasgos(e, fila, hora, dd, que):
     if gm is None:
         return None
     g = [gm if x is None else x for x in g]  # el archivo de ECMWF no trae rachas
-    if que in ("h", "u", "v"):
+    if que == "p":
+        if len(fila) < 24:
+            return None
+        pr = fila[20:24]
+        pm = media(pr)
+        if pm is None:
+            return None
+        pr = [pm if x is None else x for x in pr]
+        base = [sum(1.0 for x in pr if x >= 0.2) / 4.0] + pr[:3]  # la primera: cuántos modelos dan lluvia (es la «probabilidad del modelo»)
+        hr = fila[12:16] if len(fila) >= 16 else [None] * 4
+        hm = media(hr)
+        base = base + [max(pr), hm if hm is not None else 70.0]
+    elif que in ("h", "u", "v"):
         if len(fila) < 20:
             return None
         hr, dr = fila[12:16], fila[16:20]
@@ -285,6 +299,10 @@ for dd, pdia in PR.items():
                 x = rasgos(e, fila, hh, dd, que)
                 if x is not None:
                     F[que].append((dd + "T" + hh + "|" + i, x, o[j]))
+            if len(o) >= 6 and o[5] is not None:
+                x = rasgos(e, fila, hh, dd, "p")
+                if x is not None:
+                    F["p"].append((dd + "T" + hh + "|" + i, x, 1 if o[5] >= 0.2 else 0))
             if len(o) >= 5:
                 if o[3] is not None:
                     x = rasgos(e, fila, hh, dd, "h")
@@ -305,7 +323,7 @@ NOMQ = {"t": "temperatura", "w": "viento", "g": "rachas", "h": "humedad", "u": "
 PRU = {}
 MODELOS_UV = {}
 prev_res = cargar(OUT, {})
-saltar = prev_res.get("trainedOn") == hoy.isoformat() and prev_res.get("stations") and max(len(falta_o), len(falta_p)) > 3 and est.get("sin") == 4
+saltar = prev_res.get("trainedOn") == hoy.isoformat() and prev_res.get("stations") and max(len(falta_o), len(falta_p)) > 3 and est.get("sin") == 5
 if saltar:
     prev_res["pending_days"] = max(len(falta_o), len(falta_p))
     guardar(OUT, prev_res)
@@ -316,6 +334,8 @@ if n_dias >= 30 and sk:
     corte = (hoy - timedelta(days=14)).isoformat()
     ocultas = set(IDS[::5])
     for que in QUES:
+        if que == "p":
+            continue  # la lluvia va aparte (probabilidad, no cantidad)
         L = sorted(F[que])
         ent = [f for f in L if f[0][:10] < corte]
         pru = [f for f in L if f[0][:10] >= corte]
@@ -350,6 +370,26 @@ if n_dias >= 30 and sk:
         MODELOS_UV[que] = mf
         print("IA por horas %s: mejor modelo %s ±%.2f → IA ±%.2f · sitios no vistos %s → %s" % (
             NOMQ[que], NOMBRE[mejor], base, e_ia, None if b_new is None else round(b_new, 2), None if e_new is None else round(e_new, 2)))
+    # lluvia por horas: probabilidad de que llueva (≥ 0,2 mm en la hora), frente a cuántos modelos la dan
+    Lp = sorted(F["p"])
+    entp = [f for f in Lp if f[0][:10] < corte]; prup = [f for f in Lp if f[0][:10] >= corte]
+    if len(entp) >= 2000 and len(prup) >= 500 and sum(f[2] for f in prup) >= 20:
+        mkc = lambda: sk.HistGradientBoostingClassifier(max_iter=250, learning_rate=0.06, max_leaf_nodes=31, min_samples_leaf=40, l2_regularization=1.0)
+        if len(entp) > 250000:
+            entp = entp[::len(entp) // 250000 + 1]
+        mc = mkc(); mc.fit([f[1] for f in entp], [f[2] for f in entp], sample_weight=pesos(entp))
+        pp_ = mc.predict_proba([f[1] for f in prup])[:, 1]
+        b_ia = float(sum((a_ - f[2]) ** 2 for a_, f in zip(pp_, prup)) / len(prup))
+        b_mod = float(sum((f[1][0] - f[2]) ** 2 for f in prup) / len(prup))
+        LLp = Lp[::len(Lp) // 300000 + 1] if len(Lp) > 300000 else Lp
+        mcf = mkc(); mcf.fit([f[1] for f in LLp], [f[2] for f in LLp], sample_weight=pesos(LLp))
+        usa_p = b_ia < b_mod
+        res["metrics"]["p"] = {"name": "lluvia por horas", "mae_best": round(b_mod, 4), "mae_ia": round(b_ia, 4), "brier": True,
+                               "test_hours": len(prup), "rain_hours": int(sum(f[2] for f in prup)), "use": bool(usa_p), "unseen_ok": True}
+        modelos["p"] = mcf if usa_p else None
+        print("IA por horas lluvia (¿lloverá esa hora?): modelos %.4f → IA %.4f (Brier, %d horas con lluvia en la prueba)" % (b_mod, b_ia, res["metrics"]["p"]["rain_hours"]))
+    else:
+        print("IA por horas lluvia: aprendiendo (%d horas, %d con lluvia en la prueba)" % (len(Lp), sum(f[2] for f in prup)))
     # dirección del viento: error en grados (horas con ≥ 8 km/h medidos), IA frente a la dirección media de los modelos
     modelos["d"] = None
     if "u" in PRU and "v" in PRU:
@@ -395,7 +435,7 @@ if any(modelos.values()):
             continue
         for i, loc in zip(ids, h if isinstance(h, list) else [h]):
             hh = loc["hourly"]; e = POS[i]
-            out = {"t": [], "w": [], "g": [], "h": [], "d": []}
+            out = {"t": [], "w": [], "g": [], "h": [], "d": [], "p": []}
             X = {q: [] for q in QUES}
             for n, t in enumerate(hh["time"]):
                 if t + ":00Z" < res["start"]:
@@ -413,6 +453,12 @@ if any(modelos.values()):
                     continue
                 pr = iter(mdl.predict(ok_x))
                 out[que] = [None if x is None else round(float(next(pr)) - x[4], 1) for x in X[que]]
+            # lluvia: probabilidad (%) de que llueva en cada hora
+            if modelos.get("p") is not None:
+                okp = [x for x in X["p"] if x is not None]
+                if okp:
+                    prp = iter(modelos["p"].predict_proba(okp)[:, 1])
+                    out["p"] = [None if x is None else int(round(100 * float(next(prp)))) for x in X["p"]]
             # dirección: giro (grados) de la IA respecto a la dirección media de los modelos
             if modelos.get("d") and modelos["d"][0] is not None and modelos["d"][1] is not None:
                 xu, xv = X["u"], X["v"]
@@ -429,7 +475,7 @@ if any(modelos.values()):
     if res["stations"]:
         est["dia"] = hoy.isoformat()
         est["completo"] = not falta_o and not falta_p
-        est["sin"] = 4
+        est["sin"] = 5
     else:
         # sin previsión (Open-Meteo no responde): se mantiene la anterior y se reintenta en la próxima vuelta
         res["stations"], res["start"] = prev_res.get("stations", {}), prev_res.get("start")
