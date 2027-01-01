@@ -17,7 +17,7 @@ import json, math, os, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone, date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mos import elegir, mae, MODELOS, NOMBRE  # noqa: E402
+from mos import elegir, mae, MODELOS, NOMBRE, sinop  # noqa: E402
 
 # REGION=tarragona (fase 1) o REGION=cataluna (fase 2): mismas reglas, otra zona y otra carpeta
 ZONA = os.environ.get("REGION", "tarragona")
@@ -94,7 +94,7 @@ def guardar_por_mes(carpeta, datos, solo_meses=None):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.date()
 est = cargar(os.path.join(D, "estado.json"), {})
-if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("vars_v") == 2 and est.get("gust_v") == 1 and est.get("feat_v") == 2:
+if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("vars_v") == 2 and est.get("gust_v") == 1 and est.get("feat_v") == 3:
     print("IA provincial: ya hecha hoy")
     sys.exit(0)
 
@@ -228,7 +228,7 @@ hechos, meses_tocados, fallos = 0, set(), 0
 # ese tiempo se dedica a descargar más lotes
 try:
     _pr = json.load(open(OUT, encoding="utf-8"))
-    entrenada_hoy = _pr.get("trainedOn") == hoy.isoformat() and bool(_pr.get("metrics")) and bool(_pr.get("days")) and est.get("gust_v") == 1 and est.get("feat_v") == 2
+    entrenada_hoy = _pr.get("trainedOn") == hoy.isoformat() and bool(_pr.get("metrics")) and bool(_pr.get("days")) and est.get("gust_v") == 1 and est.get("feat_v") == 3
 except Exception:
     entrenada_hoy = False
 saltar = entrenada_hoy and len(cola) > 3
@@ -304,7 +304,13 @@ def rasgos(e, fila, que, d_):
     cerca_mar = 1.0 / (1.0 + co)
     return vals + [med, cl, hr, u, v, alt, co, e["lat"], e["lon"], med * alt, med * co, u * co, v * co, cl * co,
                    math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25),
-                   terral, levante, niebla, terral * cerca_mar, levante * cerca_mar, niebla * cerca_mar]
+                   terral, levante, niebla, terral * cerca_mar, levante * cerca_mar, niebla * cerca_mar] + _sin_est(d_, cerca_mar, alt)
+
+
+def _sin_est(d_, cerca_mar, alt):
+    """situación sinóptica del día (igual para todas las estaciones) y su efecto según costa y altura"""
+    sn = sinop(d_)
+    return sn + [sn[1] * cerca_mar, sn[2] * cerca_mar, sn[3] * alt, sn[4] * alt]
 
 
 res = {"updated": ahora.isoformat(timespec="seconds"), "trainedOn": hoy.isoformat(), "stations": [], "metrics": {}, "pending_batches": len(cola)}
@@ -430,7 +436,7 @@ if modelos_ok:  # la previsión de los próximos días se hace siempre (son poca
     est["completo"] = not cola
     est["dia"] = hoy.isoformat()
     est["gust_v"] = 1
-    est["feat_v"] = 2
+    est["feat_v"] = 3
 guardar(os.path.join(D, "estado.json"), est)
 if res["metrics"] or not os.path.exists(OUT):
     guardar(OUT, res)

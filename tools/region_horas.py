@@ -14,7 +14,7 @@ import json, math, os, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone, date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mos import MODELOS, NOMBRE, mae, sklearn  # noqa: E402
+from mos import MODELOS, NOMBRE, mae, sklearn, sinop  # noqa: E402
 
 # REGION=tarragona (41 estaciones) o REGION=cataluna (toda Cataluña): mismo programa, otra carpeta
 ZONA = os.environ.get("REGION", "tarragona")
@@ -60,7 +60,7 @@ def por_dia(carpeta):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.date()
 est = cargar(os.path.join(D, "estado.json"), {})
-if est.get("dia") == hoy.isoformat() and est.get("completo"):
+if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("sin") == 1:
     print("IA por horas de la provincia: ya hecha hoy")
     sys.exit(0)
 ests = cargar(os.path.join("datos", CONF[2], "estaciones.json"), [])
@@ -208,8 +208,9 @@ def rasgos(e, fila, hora, dd, que):
     hr = 2 * math.pi * int(hora) / 24
     doy = 2 * math.pi * date.fromisoformat(dd).timetuple().tm_yday / 365.25
     alt, co = e.get("alt", 100) / 100.0, min(e.get("coast", 20), 80) / 10.0
+    sn = sinop(dd)  # borrascas, masa de aire, DANAs (igual que las otras IA)
     return base + [sum(base) / 4, sum(t) / 4, sum(w) / 4, gm, math.sin(hr), math.cos(hr), math.sin(doy), math.cos(doy),
-                   alt, co, e["lat"], e["lon"], sum(t) / 4 * alt, sum(w) / 4 * co]
+                   alt, co, e["lat"], e["lon"], sum(t) / 4 * alt, sum(w) / 4 * co] + sn + [sn[1] / (1 + co), sn[2] / (1 + co), sn[3] * alt]
 
 
 OB, PR = por_dia(OBS_D), por_dia(PREV_D)
@@ -238,7 +239,7 @@ sk = sklearn()
 modelos = {}
 NOMQ = {"t": "temperatura", "w": "viento", "g": "rachas"}
 prev_res = cargar(OUT, {})
-saltar = prev_res.get("trainedOn") == hoy.isoformat() and prev_res.get("stations") and max(len(falta_o), len(falta_p)) > 3
+saltar = prev_res.get("trainedOn") == hoy.isoformat() and prev_res.get("stations") and max(len(falta_o), len(falta_p)) > 3 and est.get("sin") == 1
 if saltar:
     prev_res["pending_days"] = max(len(falta_o), len(falta_p))
     guardar(OUT, prev_res)
@@ -324,6 +325,7 @@ if any(modelos.values()):
     if res["stations"]:
         est["dia"] = hoy.isoformat()
         est["completo"] = not falta_o and not falta_p
+        est["sin"] = 1
     else:
         # sin previsión (Open-Meteo no responde): se mantiene la anterior y se reintenta en la próxima vuelta
         res["stations"], res["start"] = prev_res.get("stations", {}), prev_res.get("start")

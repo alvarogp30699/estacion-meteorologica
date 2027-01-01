@@ -76,7 +76,7 @@ def rasgos_hora(k, e, que):
         x = [math.log1p(max(0.0, v)) for v in x] + [sum(1 for v in ok if v >= 0.1) / len(ok)]
     x += [e["c"], sum(wm) / len(wm) if wm else 10.0, math.sin(2 * math.pi * hora / 24), math.cos(2 * math.pi * hora / 24),
           math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)] + list(e.get("x") or [70.0, 1015.0, 0.0, 0.0, 0.0, 0.0])
-    return x
+    return x + sinop(e["loc"][:10])
 
 
 def por_dia(h, sufijo):
@@ -119,6 +119,24 @@ def por_dia(h, sufijo):
                                             "dp": e["pr"][-1] - e["pr"][0] if len(e["pr"]) >= 2 else None,
                                             "cape": max(e["cp"]) if e["cp"] else None}
     return res
+
+
+_SIN = None
+
+
+def sinop(d):
+    """Situación sinóptica del día (borrascas, masa de aire, DANAs): lo previsto el día antes si está en el
+    archivo; si no (días futuros), la previsión actual. Siempre 6 valores (ceros si no hay)."""
+    global _SIN
+    if _SIN is None:
+        try:
+            import sinoptico as _s
+            _SIN = (_s, _s.cargar())
+        except Exception:
+            _SIN = (None, {})
+    mod, S = _SIN
+    r = mod.rasgos(S, d[:10], 1) if mod and S else None
+    return r if r else [0.0] * 6
 
 
 def extras(dia):
@@ -169,7 +187,7 @@ def rasgos(d, dia, que):
     r = regimen(dia)
     ind = [1.0 if r == g else 0.0 for g in REGIMENES[:3]]
     x += ind + [m_ * ind[0] for m_ in mods] + [m_ * ind[1] for m_ in mods] + [m_ * ind[2] for m_ in mods]
-    return x
+    return x + sinop(d)
 
 
 def rasgos_lluvia(d, dia):
@@ -182,7 +200,7 @@ def rasgos_lluvia(d, dia):
     doy = date.fromisoformat(d).timetuple().tm_yday
     x += [sum(1 for p in ps if p >= 1) / len(ps), sum(nubs) / len(nubs) if nubs else 50.0,
           math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)] + extras(dia)
-    return x
+    return x + sinop(d)
 
 
 def rasgos_racha(d, dia):
@@ -197,7 +215,7 @@ def rasgos_racha(d, dia):
     doy = date.fromisoformat(d).timetuple().tm_yday
     x += [sum(vs) / len(vs) if vs else media / 1.6, sum(us) / len(us) if us else 0.0, sum(ws) / len(ws) if ws else 0.0,
           math.sin(2 * math.pi * doy / 365.25), math.cos(2 * math.pi * doy / 365.25)] + extras(dia)
-    return x
+    return x + sinop(d)
 
 
 def logistica(X, y, iters=600, lr=0.3, l2=0.01):
@@ -341,7 +359,7 @@ def main():
         _bo = json.load(open(os.path.join("datos", "horas_boya.json"), encoding="utf-8")).get("_relleno")
     except Exception:
         _bo = False
-    forzar = (_bo and ((prev.get("sea") or {}).get("sst") or {}).get("days", 0) < 30) or os.environ.get("MOS_FORZAR") == "1" or (_xa() and not prev.get("xa")) or "rain" not in prev or "hsalou" not in prev or "gust" not in prev or "method" not in ((prev.get("metrics") or {}).get("max") or {})
+    forzar = (_bo and ((prev.get("sea") or {}).get("sst") or {}).get("days", 0) < 30) or os.environ.get("MOS_FORZAR") == "1" or (_xa() and not prev.get("xa")) or "rain" not in prev or "hsalou" not in prev or prev.get("sin") != 1 or "gust" not in prev or "method" not in ((prev.get("metrics") or {}).get("max") or {})
     if not forzar and prev.get("trainedOn") == loc.date().isoformat():
         print("MOS ya entrenado hoy")
         return
@@ -557,6 +575,7 @@ def main():
         except Exception as e:
             print("IA por horas: sin Cambrils:", e)
     res.setdefault("hsalou", 0)
+    res["sin"] = 1
     res["hourly"] = {"pairs": 0, "need": 24 * 30}
     # la lluvia por horas, siempre de Meteocat (el pluviómetro de Reus no registra)
     for que, campo, fuente in (("temp", "temp", A), ("wind", "wind", A), ("gust", "gust", A), ("rain", "rain", AM)):

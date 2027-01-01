@@ -15,7 +15,7 @@ from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mos import LAT, LON, MODELOS, NOMBRE, ajustar, mae  # noqa: E402
+from mos import LAT, LON, MODELOS, NOMBRE, elegir, mae  # noqa: E402
 
 TZ = ZoneInfo("Europe/Madrid")
 OUT = "plazos.json"
@@ -48,7 +48,7 @@ def cargar(p, d):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.astimezone(TZ).date()
 prev = cargar(OUT, {})
-if prev.get("trainedOn") == hoy.isoformat() and prev.get("days"):
+if prev.get("trainedOn") == hoy.isoformat() and prev.get("days") and prev.get("sin") == 1:
     print("IA por plazos: ya hecha hoy")
     sys.exit(0)
 
@@ -105,17 +105,22 @@ os.makedirs("datos", exist_ok=True)
 json.dump({"dias": arch}, open(CACHE, "w", encoding="utf-8"), separators=(",", ":"))
 
 # ------------------------------------------------ 3) una IA por plazo y variable
-def rasgos(vals, d_):
+import sinoptico  # noqa: E402
+SIN = sinoptico.cargar()
+
+
+def rasgos(vals, d_, k):
     ok = [v for v in vals if v is not None]
     med = sum(ok) / len(ok)
     vals = [med if v is None else v for v in vals]
     sd = math.sqrt(sum((v - med) ** 2 for v in ok) / len(ok))
     doy = 2 * math.pi * date.fromisoformat(d_).timetuple().tm_yday / 365.25
-    return vals + [med, sd, math.sin(doy), math.cos(doy)]
+    sn = sinoptico.rasgos(SIN, d_, k) if SIN else None  # borrascas, masa de aire… vistas con k días de antelación
+    return vals + [med, sd, math.sin(doy), math.cos(doy)] + (sn or [0.0] * sinoptico.N_RASGOS)
 
 
 res = {"updated": ahora.isoformat(timespec="seconds"), "trainedOn": hoy.isoformat(), "station": "Salou (media de Tarragona y Cambrils)",
-       "metrics": {}, "days": {}, "trend": []}
+       "metrics": {}, "days": {}, "trend": [], "sin": 1}
 corte = (hoy - timedelta(days=PRUEBA)).isoformat()
 fns = {}
 for k in PLAZOS:
@@ -132,7 +137,7 @@ for k in PLAZOS:
             vals = [pk[m][j] if m in pk else None for m in mods]
             if sum(v is not None for v in vals) < max(1, len(mods) - 1):
                 continue
-            F.append((d_, rasgos(vals, d_), real[d_][j]))
+            F.append((d_, rasgos(vals, d_, k), real[d_][j]))
         ent = [f for f in F if f[0] < corte]
         pru = [f for f in F if f[0] >= corte]
         if len(ent) < 150 or len(pru) < 30:
@@ -141,13 +146,13 @@ for k in PLAZOS:
         errs = {m: mae([f[1][i] for f in pru], [f[2] for f in pru]) for i, m in enumerate(mods)}
         mejor = min(errs, key=errs.get)
         e_med = mae([f[1][len(mods)] for f in pru], [f[2] for f in pru])
-        fn = ajustar([f[1] for f in ent], [f[2] for f in ent])
-        e_ia = mae([fn(f[1]) for f in pru], [f[2] for f in pru])
+        # mismo método que las otras IA: regresión, árboles de decisión o la media de los dos (el que mejor vaya)
+        fn, metodo, e_ia, cands = elegir(ent, pru, F)
         usa = e_ia < min(errs[mejor], e_med)
-        fns[(k, q)] = (ajustar([f[1] for f in F], [f[2] for f in F]) if usa else None, mods)
+        fns[(k, q)] = (fn if usa else None, mods)
         res["metrics"].setdefault(sk, {})[q] = {"mae_best": round(errs[mejor], 2), "best": NOMBRE[mejor], "mae_mean": round(e_med, 2),
-                                                "mae_ia": round(e_ia, 2), "use": usa, "test_days": len(pru), "models": len(mods)}
-        print("Plazo %d días %s: mejor modelo %s ±%.2f · media ±%.2f → IA ±%.2f%s" % (k, q, NOMBRE[mejor], errs[mejor], e_med, e_ia, "" if usa else " (no se usa)"))
+                                                "mae_ia": round(e_ia, 2), "use": usa, "test_days": len(pru), "models": len(mods), "method": metodo}
+        print("Plazo %d días %s: mejor modelo %s ±%.2f · media ±%.2f → IA (%s) ±%.2f%s" % (k, q, NOMBRE[mejor], errs[mejor], e_med, metodo, e_ia, "" if usa else " (no se usa)"))
 
 # ------------------------------------------------ 4) previsión de los días 2 a 7 con la previsión actual
 if fns:
@@ -167,7 +172,7 @@ if fns:
                 vals = [(dd.get("temperature_2m_%s_%s" % (qq, m)) or [None] * (i + 1))[i] for m in f[1]]
                 if all(v is None for v in vals):
                     continue
-                out[qq] = round(f[0](rasgos(vals, d_)), 1)
+                out[qq] = round(f[0](rasgos(vals, d_, k)), 1)
             res["days"][d_] = out
     except Exception as e:
         print("Previsión por plazos: falló", e)
