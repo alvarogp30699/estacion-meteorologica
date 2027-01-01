@@ -3730,7 +3730,7 @@
   }
   function showPanel(iconHtml, kicker, title, body) {
     $('daypanel').innerHTML = '<div class="dp-box"><div class="dp-head">' + iconHtml + '<div class="dp-t"><div class="dp-n">' + kicker + '</div><div class="dp-c">' + title + '</div></div>' +
-      '<button type="button" class="dp-x" aria-label="Cerrar">×</button></div>' + body + '<div class="dp-foot">Toca fuera para cerrar · se cierra sola en 1 min</div></div>';
+      '<button type="button" class="dp-x" aria-label="Cerrar">×</button></div><div class="dp-body">' + body + '</div><div class="dp-foot">Toca fuera para cerrar · se cierra sola en 1 min</div></div>';
     $('daypanel').className = 'on';
     clearTimeout(dayTimer);
     dayTimer = setTimeout(closeDay, 60000);
@@ -4010,7 +4010,23 @@
     var Z = ZOOM || 1;
     if (Z === 1 && (window.innerWidth || 0) < 1000) { b.style.zoom = ''; b.style.maxHeight = ''; return; }
     b.style.zoom = Z === 1 ? '' : String(1 / Z); b.style.maxHeight = 'none';
-    var r = b.getBoundingClientRect(), avH = (window.innerHeight || 800) * 0.94, avW = (window.innerWidth || 1280) * 0.96;
+    var avH = (window.innerHeight || 800) * 0.94, avW = (window.innerWidth || 1280) * 0.96;
+    /* si es larga, primero en columnas (2 y, si hace falta, 3); las gráficas ocupan todo el ancho */
+    b.className = b.className.replace(/ ?cols3?/g, '');
+    /* ventanas montadas a mano: lo que hay entre la cabecera y el pie se mete en .dp-body (para poder hacer columnas) */
+    if (!b.querySelector('.dp-body')) {
+      var hd = b.querySelector('.dp-head'), ft = b.querySelector('.dp-foot'), bodyEl = document.createElement('div');
+      bodyEl.className = 'dp-body';
+      var nodo = hd ? hd.nextSibling : b.firstChild;
+      while (nodo && nodo !== ft) { var sig = nodo.nextSibling; bodyEl.appendChild(nodo); nodo = sig; }
+      if (ft) { b.insertBefore(bodyEl, ft); } else { b.appendChild(bodyEl); }
+    }
+    var propias = b.querySelector('.st-list, .ai-cols');
+    if (!propias && (window.innerWidth || 0) >= 1000) {
+      var need = function () { return b.getBoundingClientRect().height * Z > avH; };
+      if (need()) { b.className += ' cols'; if (need() && (window.innerWidth || 0) >= 1400) { b.className += ' cols3'; } }
+    }
+    var r = b.getBoundingClientRect();
     if (!r.height || !r.width) { b.style.maxHeight = ''; return; }
     if (Z === 1 && r.height <= avH) { b.style.maxHeight = ''; return; }  /* tablet: si cabe, no se toca nada */
     var k = Math.min(Z, avH / r.height, avW / r.width);

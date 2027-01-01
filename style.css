@@ -970,3 +970,14 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
 .pl-r span { color: #B8C4DA; margin-right: 10px; }
 .pl-r i { font-style: normal; font-weight: 700; font-size: 12px; width: 120px; text-align: right; }
 .pl-r.ok i { color: #3DDC84; } .pl-r.mid i { color: #FFB86B; } .pl-r.bad i { color: #FF7A6B; }
+
+/* ventanas largas en columnas (PC y tablet): solo la primera gráfica ocupa todo el ancho; el resto fluye en columnas */
+.dp-box { overflow-x: hidden; }
+.dp-box.cols { width: 96%; max-width: 1760px; }
+.dp-box.cols .dp-body { -webkit-column-count: 2; column-count: 2; -webkit-column-gap: 30px; column-gap: 30px; }
+.dp-box.cols.cols3 .dp-body { -webkit-column-count: 3; column-count: 3; }
+.dp-box.cols .dp-body > svg:first-child, .dp-box.cols .dp-body > #sea-body > svg:first-child { -webkit-column-span: all; column-span: all; }
+.dp-box.cols .dp-body > svg:first-child { max-height: 200px; }
+.dp-box.cols li, .dp-box.cols .pl-r, .dp-box.cols .f, .dp-box.cols tr, .dp-box.cols .dp-facts, .dp-box.cols svg, .dp-box.cols .ch-leg, .dp-box.cols .ix-btn { -webkit-column-break-inside: avoid; break-inside: avoid; }
+.dp-box.cols .al-k { -webkit-column-break-after: avoid; break-after: avoid; }
+.dp-box.cols .ix-btn { display: block; }
