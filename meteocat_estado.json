@@ -1,8 +1,8 @@
 {
- "mes": "2026-12",
- "xema": 638,
- "pred": 95,
- "ultima_pred": "2026-12-31T08:30:59+00:00",
+ "mes": "2027-01",
+ "xema": 0,
+ "pred": 1,
+ "ultima_pred": "2027-01-01T00:00:50+00:00",
  "estacion": {
   "codi": "XE",
   "nom": "Tarragona - Complex Educatiu",
