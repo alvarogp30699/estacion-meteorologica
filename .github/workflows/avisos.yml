@@ -117,6 +117,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         run: python3 -u tools/radar_ia.py
+      - name: IA radar previsto + modelo (cuánto fiarse de cada uno)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python3 -u tools/radar_mezcla.py
       - name: Historia de la boya (una vez)
         continue-on-error: true
         timeout-minutes: 6
@@ -205,7 +209,7 @@ jobs:
                   subprocess.run(["git", "checkout", "HEAD", "--", f])
                   print("Sin cambios:", f)
           PY
-          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json boyas.json datos/boyas_historia.json mos.json calidad.json verificacion.json datos/prevision_archivo.json datos/horas_aemet.json datos/horas_meteocat.json datos/meteocat_otras.json datos/horas_boya.json datos/mar_prevision.json aire.json datos/aire_medido.json datos/aire_prevision.json extras.json datos/polen_xac.json datos/nivel_mar.json datos/visibilidad.json datos/nivel_prevision_mar.json datos/nivel_prevision_met.json datos/niebla_prevision.json datos/polen_comparacion.json datos/sismos.json datos/tarragona_temp.json estaciones.json datos/horas_cambrils.json datos/dias_xema.json datos/xema_abierta_estado.json radar_ia.json region.json datos/region region_cat.json datos/region_cat region_h.json datos/region_h region_h_cat.json datos/region_h_cat duelo.json niebla_region.json datos/niebla_region noche.json noche_region.json datos/sinoptico.json plazos.json datos/plazos_archivo.json datos/radar_estaciones.json datos/lluvia_estaciones.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -e "$f" ] && git add "$f"; done
+          for f in avisos.json meteocat.json clima.json observacion.json xema.json boya.json boyas.json datos/boyas_historia.json mos.json calidad.json verificacion.json datos/prevision_archivo.json datos/horas_aemet.json datos/horas_meteocat.json datos/meteocat_otras.json datos/horas_boya.json datos/mar_prevision.json aire.json datos/aire_medido.json datos/aire_prevision.json extras.json datos/polen_xac.json datos/nivel_mar.json datos/visibilidad.json datos/nivel_prevision_mar.json datos/nivel_prevision_met.json datos/niebla_prevision.json datos/polen_comparacion.json datos/sismos.json datos/tarragona_temp.json estaciones.json datos/horas_cambrils.json datos/dias_xema.json datos/xema_abierta_estado.json radar_ia.json region.json datos/region region_cat.json datos/region_cat region_h.json datos/region_h region_h_cat.json datos/region_h_cat duelo.json radar_mezcla.json datos/radar_mezcla niebla_region.json datos/niebla_region noche.json noche_region.json datos/sinoptico.json plazos.json datos/plazos_archivo.json datos/radar_estaciones.json datos/lluvia_estaciones.json meteocat_estado.json historial.json extremos.json rayos.json; do [ -e "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
           git config user.name "avisos-bot"
           git config user.email "avisos-bot@users.noreply.github.com"

@@ -379,6 +379,7 @@
     getJSON('noche.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE = r; }, function () { NOCHE = null; });
     getJSON('noche_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE_R = r; }, function () { NOCHE_R = null; });
     getJSON('niebla_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NIEBLA_R = r; if (fogOn) { drawFog(); } }, function () { NIEBLA_R = null; });
+    getJSON('radar_mezcla.json?t=' + Math.floor(Date.now() / 1800000), function (r) { RMIX = r; }, function () { RMIX = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
     getJSON('region_h_cat.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H_CAT; REGION_H_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H_CAT = null; });
     getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
@@ -4165,7 +4166,7 @@
     return null;
   }
   /* ---- Previsión con el radar real: la última imagen desplazada según el movimiento medido ---- */
-  var ncFrames = [], ncLayers = [], NC_STEPS = [10, 20, 30, 40, 50, 60];
+  var ncFrames = [], ncLayers = [], NC_STEPS = [10, 20, 30, 40, 50, 60], RMIX = null;
   function tileLatLng(x, y, z) {
     var n = Math.pow(2, z), lon = x / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI;
     return [lat, lon];
@@ -4182,13 +4183,26 @@
     var nw = tileLatLng(tp.tx - 1, tp.ty - 1, tp.z), se = tileLatLng(tp.tx + 2, tp.ty + 2, tp.z);
     var bounds = L.latLngBounds([se[0], nw[1]], [nw[0], se[1]]);
     var vxp = mv ? mv.vx * CELL : 0, vyp = mv ? mv.vy * CELL : 0;   // píxeles por minuto
-    for (var k = 0; k < NC_STEPS.length; k++) {
-      var m = NC_STEPS[k], cv = document.createElement('canvas'); cv.width = 768; cv.height = 768;
+    /* cuánto dura el radar previsto: lo decide la IA (radar_mezcla.json) cuando ya ha aprendido; si no, 1 h */
+    var pasos = NC_STEPS, wAt = null;
+    if (RMIX && RMIX.ready && RMIX.w) {
+      var Ls = [30, 60, 90, 120, 180], lim = 30;
+      for (var q = 0; q < Ls.length; q++) { if ((RMIX.w[String(Ls[q])] || 0) >= 0.5) { lim = Ls[q]; } }
+      pasos = [];
+      for (var mm = 10; mm <= lim; mm += (mm < 60 ? 10 : 20)) { pasos.push(mm); }
+      wAt = function (m2) {
+        var a = 0, wa = 1;
+        for (var q2 = 0; q2 < Ls.length; q2++) { var wq = RMIX.w[String(Ls[q2])]; if (wq == null) { continue; } if (Ls[q2] >= m2) { return a === 0 ? wq : wa + (wq - wa) * (m2 - a) / (Ls[q2] - a); } a = Ls[q2]; wa = wq; }
+        return wa;
+      };
+    }
+    for (var k = 0; k < pasos.length; k++) {
+      var m = pasos[k], cv = document.createElement('canvas'); cv.width = 768; cv.height = 768;
       cv.getContext('2d').drawImage(src, Math.round(vxp * m), Math.round(vyp * m));
       var layer = L.imageOverlay(cv.toDataURL('image/png'), bounds, { opacity: 0, interactive: false, zIndex: 6 });
       layer.addTo(map);
       ncLayers.push(layer);
-      ncFrames.push({ time: t0 + m * 60, fade: 1 - k * 0.06 });
+      ncFrames.push({ time: t0 + m * 60, fade: wAt ? Math.max(0.35, Math.min(1, wAt(m))) : 1 - k * 0.06 });
     }
     rebuildFrames();
   }
@@ -4401,6 +4415,11 @@
     }
     var age = radarAgeMin();
     r += stRow('Radar', obsFrames.length ? age <= cfg.radarStaleMin : false, obsFrames.length ? 'imagen de hace ' + age + ' min' : 'sin imágenes');
+    if (RMIX && RMIX.stats) {
+      var s60 = RMIX.stats['60'] || {}, s120 = RMIX.stats['120'] || {};
+      r += stRow('IA radar previsto + modelo', RMIX.ready ? true : null, RMIX.ready ? 'decide cuánto dura el radar previsto' : 'aprendiendo (' + (s60.wet || 0) + ' de 200 casos con lluvia)',
+        s60.mae_mix != null ? 'a 1 h: radar ±' + fmtNum(s60.mae_radar, 1) + ' · modelo ±' + fmtNum(s60.mae_model, 1) + ' · mezcla ±' + fmtNum(s60.mae_mix, 1) + ' mm/h' + (s120.w_radar != null ? ' · peso del radar a 2 h ' + Math.round(s120.w_radar * 100) + ' %' : '') : 'guardando previsiones del radar y del modelo');
+    }
     if (BAT) { r += stRow('Batería', BAT.charging ? (BAT.level >= cfg.batteryHigh ? null : true) : (BAT.level > cfg.batteryWarn ? null : false), BAT.level + ' % · ' + (BAT.charging ? 'cargando' : 'sin cargar')); }
     if (BOYA) { r += stRow('Boya de ' + boyaNom(), boyaFresh(BOYA.time) ? true : null, BOYA.time ? agoTxt(new Date(BOYA.time).getTime()) : 'sin datos', boyaFresh(BOYA.time) ? 'agua ' + fmtNum(BOYA.temp, 1) + '°' + (BOYA.wave_h != null && boyaFresh(BOYA.wave_time) ? ' · olas ' + fmtNum(BOYA.wave_h, 1) + ' m' : ' · olas del modelo') : 'se usa el modelo'); }
     if (EXTRAS) {
