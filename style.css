@@ -934,3 +934,11 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
 .ai-r.ok .ai-s { color: #3DDC84; } .ai-r.lr .ai-s { color: #FFB86B; } .ai-r.no .ai-s { color: #7D8BA6; }
 .ai-r.no .ai-v i { color: #7D8BA6; }
 .ai-ley { margin-top: 10px; font-size: 12px; color: #8494AF; }
+/* Diagnóstico en 2 columnas en pantallas anchas (tablet y PC), para que quepa sin scroll */
+@media (min-width: 760px) {
+  .st-list { -webkit-column-count: 2; column-count: 2; -webkit-column-gap: 28px; column-gap: 28px; padding-top: 0; }
+  .st-r { -webkit-column-break-inside: avoid; break-inside: avoid; padding: 6px 0; font-size: 14px; }
+  .st-r b { margin-right: 8px; }
+  .st-q { -webkit-column-break-inside: avoid; break-inside: avoid; }
+  .ai-open { margin-bottom: 4px; padding: 8px 12px; }
+}
