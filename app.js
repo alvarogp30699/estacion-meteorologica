@@ -3651,7 +3651,7 @@
   /* ======================= Paneles de las tarjetas ======================= */
   /* Gráfico genérico: línea A (y opcional B), barras opcionales, marca de «ahora», horas abajo y flechas de dirección */
   function buildChart(pts, o) {
-    var Wd = Math.max(340, Math.min(1000, (window.innerWidth || 1000) - 70)), Hd = o.h || 210, L = 46, R = 16, T = o.arrows ? 34 : 22, B = 30, n = pts.length, i;
+    var Wd = Math.max(340, Math.min(1000, (window.innerWidth || 1000) / (ZOOM || 1) - 70)), Hd = o.h || 210, L = 46, R = 16, T = o.arrows ? 34 : 22, B = 30, n = pts.length, i;
     if (n < 2) { return ''; }
     var lo = 1e9, hi = -1e9, rmax = 0;
     for (i = 0; i < n; i++) {
@@ -3988,6 +3988,19 @@
 
   function afterAlertLayout() { renderHoursBand(); fitScreen(); fixMapSize(); drawCurveLine(); }
   /* Si algo no cabe en la pantalla (tablet), se esconde por niveles lo menos importante en vez de cortarse */
+  /* PC con pantalla grande: todo se agranda a la vez (diseñado para 1280×800, la tablet), para que no se vea pequeño.
+     En la tablet y el móvil no cambia nada. */
+  var ZOOM = 1;
+  function autoScale() {
+    var w = window.innerWidth || 1280, hh = window.innerHeight || 800, z = Math.min(w / 1280, hh / 800);
+    z = z < 1.1 || w < 1000 ? 1 : Math.min(2, Math.round(z * 20) / 20);
+    var root = document.documentElement;
+    if (!('zoom' in root.style)) { z = 1; }
+    if (z !== ZOOM) { ZOOM = z; root.style.zoom = z === 1 ? '' : String(z); }
+    /* las alturas «% de pantalla» se calculan con la escala para que nada se salga */
+    root.style.setProperty('--vh', (hh / 100 / z) + 'px');
+  }
+  try { autoScale(); window.addEventListener('resize', function () { autoScale(); if (map) { setTimeout(function () { map.invalidateSize(); }, 150); } }); } catch (eZ) { /* nada */ }
   function fitScreen() {
     var app = $('app'), L = $('left'), R = $('right');
     if (!app || !L || !R) { return; }
