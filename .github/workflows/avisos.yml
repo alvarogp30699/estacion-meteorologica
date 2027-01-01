@@ -171,7 +171,7 @@ jobs:
         run: python3 -u tools/nieve.py
       - name: IA de tormentas (METAR de los aeropuertos, sin satélite)
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: python3 -u tools/tormentas.py
       - name: Mínima de esta noche con lo medido por la tarde (de 20 a 24 h)
         continue-on-error: true

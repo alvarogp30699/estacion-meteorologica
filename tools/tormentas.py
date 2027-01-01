@@ -77,7 +77,7 @@ def metar_ahora():
 
 
 AHORA = metar_ahora()
-if prev.get("trainedOn") == ahora.date().isoformat() and prev.get("hours") and (ahora - datetime.fromisoformat(prev["updated"])).total_seconds() < 6 * 3600:
+if prev.get("trainedOn") == ahora.date().isoformat() and prev.get("hours") and prev.get("cv") == 1 and (ahora - datetime.fromisoformat(prev["updated"])).total_seconds() < 6 * 3600:
     prev["now"] = AHORA or prev.get("now", {})
     guardar(OUT, prev)
     print("IA de tormentas de los aeropuertos: hecha hace poco; solo se actualiza lo medido ahora:", {k: v["wx"] or "-" for k, v in AHORA.items()})
@@ -151,21 +151,26 @@ def rasgos(vals, t, lat, lon, alt, costa):
 
 filas = sorted((k, rasgos(*x), y, x) for k, _, y, x in filas)
 res = {"updated": ahora.isoformat(timespec="seconds"), "trainedOn": ahora.date().isoformat(), "now": AHORA,
-       "airports": [{"id": a[0], "name": a[1], "lat": a[2], "lon": a[3]} for a in AER], "hours": len(filas), "storm_hours": sum(f[2] for f in filas)}
+       "airports": [{"id": a[0], "name": a[1], "lat": a[2], "lon": a[3]} for a in AER], "cv": 1, "hours": len(filas), "storm_hours": sum(f[2] for f in filas)}
 if len(filas) > 2000 and res["storm_hours"] >= 30:
-    corte = (ahora - timedelta(days=30)).strftime("%Y-%m-%dT%H")
-    ent = [f[:3] for f in filas if f[0] < corte]; pru = [f[:3] for f in filas if f[0] >= corte]
-    base = sum(((1.0 if (f[3][0][8] or 0) >= 95 else 0.0) - f[2]) ** 2 for f in filas if f[0] >= corte) / max(1, len(pru))
+    # las tormentas son raras y casi todas de verano: se prueba dejando fuera cada mes por turnos (todo el año)
     sk = sklearn()
     C = lambda: sk.HistGradientBoostingClassifier(max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=30, l2_regularization=1.0)
-    m = C(); m.fit([f[1] for f in ent], [f[2] for f in ent], sample_weight=pesos(ent))
-    pp = m.predict_proba([f[1] for f in pru])[:, 1]
-    e_ia = float(sum((p - f[2]) ** 2 for p, f in zip(pp, pru)) / len(pru))
+    e_ia = base = 0.0; n_pru = 0
+    for mes in sorted({f[0][:7] for f in filas}):
+        ent = [f[:3] for f in filas if f[0][:7] != mes]; pru = [f for f in filas if f[0][:7] == mes]
+        m = C(); m.fit([f[1] for f in ent], [f[2] for f in ent], sample_weight=pesos(ent))
+        pp = m.predict_proba([f[1] for f in pru])[:, 1]
+        e_ia += float(sum((p - f[2]) ** 2 for p, f in zip(pp, pru)))
+        base += sum(((1.0 if (f[3][0][8] or 0) >= 95 else 0.0) - f[2]) ** 2 for f in pru); n_pru += len(pru)
+        if time.time() - T0 > 420:
+            break
+    e_ia /= max(1, n_pru); base /= max(1, n_pru)
     metodo = "árboles"
     mf = C(); mf.fit([f[1] for f in filas], [f[2] for f in filas], sample_weight=pesos(filas))
     fn = lambda x: float(mf.predict_proba([x])[0][1])
-    res.update({"brier_ia": round(e_ia, 4), "brier_model": round(base, 4), "method": metodo, "use": bool(e_ia < base)})
-    print("IA de tormentas de los aeropuertos: modelo %.4f → IA %.4f (Brier)%s" % (base, e_ia, "" if e_ia < base else " (no se usa)"))
+    res.update({"brier_ia": round(e_ia, 5), "brier_model": round(base, 5), "method": metodo, "use": bool(e_ia < base)})
+    print("IA de tormentas de los aeropuertos: modelo %.5f → IA %.5f (Brier, dejando fuera cada mes)%s" % (base, e_ia, "" if e_ia < base else " (no se usa)"))
     if e_ia < base:
         res["prob"] = {}
         for icao, nom, lat, lon, alt, costa in AER:

@@ -75,7 +75,7 @@ for code, nom, lat, lon in BOYAS:
                     try:
                         d = get(BASE + "/tabledap/BUOY_" + code + ds + ".json?" + urllib.parse.quote(",".join(vs) + rango, safe=",&=>:<"))
                     except Exception as e:
-                        if "404" in str(e):
+                        if "404" in str(e) or "400" in str(e):
                             continue  # esta boya no tiene ese sensor, o no hay datos ese mes
                         raise
                     cols = d["table"]["columnNames"]
