@@ -1556,7 +1556,8 @@
   function initSatellite() {
     var btn = $('sat-btn');
     if (!btn) { return; }
-    try { satOn = localStorage.getItem('estacion-satelite') === '1'; } catch (e) { satOn = false; }
+    /* la capa «Nubes» ya no se usa (la niebla tiene su propia capa con el satélite de niebla de noche) */
+    satOn = false; btn.style.display = 'none';
     btn.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } satOn = !satOn; try { localStorage.setItem('estacion-satelite', satOn ? '1' : '0'); } catch (e) { /* nada */ } applySatellite(); };
     applySatellite();
     (function satTick() { setTimeout(function () { refreshSatellite(); satTick(); }, Math.max(1000, nextSlot() + 60000 - Date.now())); })();
@@ -2664,7 +2665,7 @@
       fogSatLayer = L.imageOverlay(url, bnd, { pane: 'tilePane', opacity: 0.75, interactive: false, attribution: 'Satélite de niebla &copy; EUMETSAT' }).addTo(map);
       if (fogSatLayer.getElement()) { fogSatLayer.getElement().style.zIndex = 6; }
       txt.push('Satélite de niebla: blanco/amarillo = niebla o nubes bajas');
-    } else if (!cfg.demo) { txt.push('De día la niebla se ve blanca en «Nubes»'); }
+    }
     if (lg) { lg.innerHTML = txt.join('<br>'); lg.className = txt.length ? 'on' : ''; }
   }
   function initFog() {
