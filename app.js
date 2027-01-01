@@ -4001,6 +4001,29 @@
     root.style.setProperty('--vh', (hh / 100 / z) + 'px');
   }
   try { autoScale(); window.addEventListener('resize', function () { autoScale(); if (map) { setTimeout(function () { map.invalidateSize(); }, 150); } }); } catch (eZ) { /* nada */ }
+  /* Ventanas (paneles) en PC: se escalan aparte para que quepan enteras sin scroll: como mucho al tamaño del resto
+     de la app, y si no caben, más pequeñas (hasta el 75 %). Se reajustan cuando cambia lo que hay dentro. */
+  var fitPanelT = null;
+  function fitPanel() {
+    var dp = $('daypanel'), b = dp && dp.querySelector('.dp-box');
+    if (!b || dp.className.indexOf('on') < 0) { return; }
+    var Z = ZOOM || 1;
+    if (Z === 1 && (window.innerWidth || 0) < 1000) { b.style.zoom = ''; b.style.maxHeight = ''; return; }
+    b.style.zoom = Z === 1 ? '' : String(1 / Z); b.style.maxHeight = 'none';
+    var r = b.getBoundingClientRect(), avH = (window.innerHeight || 800) * 0.94, avW = (window.innerWidth || 1280) * 0.96;
+    if (!r.height || !r.width) { b.style.maxHeight = ''; return; }
+    if (Z === 1 && r.height <= avH) { b.style.maxHeight = ''; return; }  /* tablet: si cabe, no se toca nada */
+    var k = Math.min(Z, avH / r.height, avW / r.width);
+    k = Math.max(0.75, k);
+    b.style.zoom = String(k / Z);
+    b.style.maxHeight = Math.floor(avH / k) + 'px';
+  }
+  function fitPanelSoon() { clearTimeout(fitPanelT); fitPanelT = setTimeout(function () { try { fitPanel(); } catch (eFp) { /* nada */ } }, 60); }
+  try {
+    var dpObs = document.getElementById('daypanel');
+    if (dpObs && window.MutationObserver) { new MutationObserver(fitPanelSoon).observe(dpObs, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); }
+    window.addEventListener('resize', fitPanelSoon);
+  } catch (eMo) { /* nada */ }
   function fitScreen() {
     var app = $('app'), L = $('left'), R = $('right');
     if (!app || !L || !R) { return; }
