@@ -4640,6 +4640,7 @@
     if (mh.temp) { R('Temperatura por horas', mh.temp.mae_best, mh.temp.mae_mos, '°', mh.temp.use); }
     if (mh.wind) { R('Viento por horas', mh.wind.mae_best, mh.wind.mae_mos, ' km/h', mh.wind.use); }
     if (mh.gust) { R('Rachas por horas', mh.gust.mae_best, mh.gust.mae_mos, ' km/h', mh.gust.use); }
+    if (NOCHE && NOCHE.mae_ia != null) { R('Mínima de esta noche (con lo medido)', NOCHE.mae_mos, NOCHE.mae_ia, '°', NOCHE.mae_ia < NOCHE.mae_mos ? NOCHE.use : (NOCHE.stack && NOCHE.stack.use == null ? null : false), 1, NOCHE.use ? '' : 'frente a la IA normal · aprende encima de ella (' + ((NOCHE.stack && NOCHE.stack.days) || 0) + ' de ~40 días)'); }
     var rr0 = REGION_H && REGION_H.metrics && REGION_H.metrics.r;
     R('Sol y nubes (radiación)', rr0 ? rr0.mae_best : null, rr0 ? rr0.mae_ia : null, ' W/m²', rr0 ? rr0.use : null, 0, rr0 ? 'con las estaciones de alrededor' : 'descargando la radiación de las estaciones');
     if (HEXTRA && HEXTRA.hum) { R('Humedad por horas', HEXTRA.hum.mae_model, HEXTRA.hum.mae_ia, ' %', HEXTRA.hum.use); }
@@ -4666,6 +4667,7 @@
       R('Lluvia por horas (acierto)', hm.p ? hm.p.mae_best : null, hm.p ? hm.p.mae_ia : null, '', hm.p ? hm.p.use : null, 3, hm.p ? '' : 'descargando la lluvia de las estaciones');
       R('Humedad por horas', hm.h ? hm.h.mae_best : null, hm.h ? hm.h.mae_ia : null, ' %', hm.h ? hm.h.use : null, 1, hm.h ? '' : 'descargando la humedad de las estaciones');
       R('Dirección del viento', hm.d ? hm.d.mae_best : null, hm.d ? hm.d.mae_ia : null, '°', hm.d ? hm.d.use : null, 0, hm.d ? '' : 'descargando la dirección de las estaciones');
+      if (z[5] === 'cataluna' && NOCHE_R && NOCHE_R.mae_ia != null) { R('Mínima de esta noche (con lo medido)', NOCHE_R.mae_region, NOCHE_R.mae_ia, '°', NOCHE_R.use ? true : (NOCHE_R.stack && NOCHE_R.stack.use == null ? null : false), 1, NOCHE_R.use ? '' : 'frente a la IA normal · aprende encima de ella'); }
       if (lm.prob) { R('¿Lloverá? (acierto)', lm.prob.brier_model, lm.prob.brier_ia, '', lm.prob.use, 3); }
       if (lm.amount) { R('Cuánto lloverá', lm.amount.mae_model, lm.amount.mae_ia, ' mm', lm.amount.use); }
     });
