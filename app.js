@@ -380,6 +380,7 @@
     getJSON('noche_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE_R = r; }, function () { NOCHE_R = null; });
     getJSON('niebla_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NIEBLA_R = r; if (fogOn) { drawFog(); } }, function () { NIEBLA_R = null; });
     getJSON('radar_mezcla.json?t=' + Math.floor(Date.now() / 1800000), function (r) { RMIX = r; }, function () { RMIX = null; });
+    getJSON('tormentas.json?t=' + Math.floor(Date.now() / 900000), function (r) { TORM = r; }, function () { TORM = null; });
     getJSON('horas_extra.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!HEXTRA; HEXTRA = r; if (W && isHome && !was) { renderWeather(W); } }, function () { HEXTRA = null; });
     getJSON('vigilancia.json?t=' + Math.floor(Date.now() / 3600000), function (r) { VIG = r; }, function () { VIG = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
@@ -415,7 +416,7 @@
     var r = function (v) { return fmtNum(Math.round(v * 2) / 2, 1); };
     return '<div class="al-k">Lo más probable (8 de cada 10 veces): máx ' + r(a - mx) + '–' + r(a + mx) + '° · mín ' + r(b - mn) + '–' + r(b + mn) + '°</div>';
   }
-  var NIEBLA_R = null, VIG = null, HEXTRA = null;
+  var NIEBLA_R = null, VIG = null, HEXTRA = null, TORM = null;
   /* humedad y dirección del viento por horas en casa (IA de horas_extra.json), si mejoran */
   function extraHours(d) {
     var h = d.hourly;
@@ -2329,6 +2330,25 @@
   }
   function visTxt(km) { return km >= 10 ? 'más de 10 km' : (km < 1 ? Math.round(km * 1000) + ' m' : fmtNum(km, km < 3 ? 1 : 0) + ' km'); }
 
+  /* --- Tormentas: IA de los METAR de los aeropuertos (aeropuerto a menos de 40 km), si acierta más que el modelo --- */
+  function stormInfo() {
+    var R = TORM, h = W ? W.hourly : null;
+    if (!R || !R.airports || !h) { return null; }
+    var ba = null, bk = 41;
+    for (var i = 0; i < R.airports.length; i++) { var ap = R.airports[i], k = distKm(cfg.lat, cfg.lon, ap.lat, ap.lon); if (k < bk) { bk = k; ba = ap; } }
+    if (!ba) { return null; }
+    var r = { name: ba.name, p: 0, h: null, now: false };
+    var nw = R.now && R.now[ba.id];
+    if (nw && nw.ts && freshIso(nw.t, 90)) { r.now = true; return r; }
+    if (!R.use || !R.prob || !R.prob[ba.id]) { return null; }
+    var idx0 = hourIndex(h, W.current);
+    for (var j = idx0 + 1; j <= idx0 + 24 && j < h.time.length; j++) {
+      var pk = R.prob[ba.id][parseLocal(h.time[j]).toISOString().slice(0, 13) + ':00Z'];
+      if (pk != null && pk > r.p) { r.p = pk; r.h = hNum(j); }
+    }
+    return r;
+  }
+
   /* --- Terremotos recientes destacables --- */
   function quakeNews() {
     var l = EXTRAS && EXTRAS.sismos && EXTRAS.sismos.list, n = now().getTime();
@@ -2357,6 +2377,9 @@
     var f = fogInfo();
     if (isHome && f.now && f.now.fog) { hi.push({ t: 'Niebla en Reus ahora: visibilidad ' + visTxt(f.now.km), i: '🌫' }); }
     else if (f.fc >= 0) { out.push({ t: 'Posible niebla hacia las ' + hNum(f.fc) + ' h' + (f.ia ? ' (' + Math.round(f.p * 100) + ' %, IA)' : ''), i: '🌫' }); }
+    var ts = stormInfo();
+    if (ts && ts.now) { hi.push({ t: 'Tormenta ahora en el aeropuerto de ' + ts.name, i: '⛈' }); }
+    else if (ts && ts.p >= 0.25) { (ts.p >= 0.5 ? hi : out).push({ t: 'Tormentas probables hacia las ' + ts.h + ' h (' + Math.round(ts.p * 100) + ' %, IA de ' + ts.name + ')', i: '⛈' }); }
     var qn = isHome ? quakeNews() : null;
     if (qn) { hi.push({ t: 'Terremoto de magnitud ' + fmtNum(qn.mag, 1) + ' a ' + qn.km + ' km al ' + bearingTxt(qn.lat, qn.lon) + ', ' + agoIso(qn.t), i: '🌍' }); }
     var nv = isHome && EXTRAS && EXTRAS.nivel;
@@ -4440,6 +4463,15 @@
       var nv = { salou: 'Salou', plazos: 'Salou a 2–4 días', provincia: 'provincia', cataluna: 'Cataluña' }, partes = [], apag = [];
       for (var kv in nv) { if (VIG[kv] && VIG[kv].days) { partes.push(nv[kv] + ' ±' + fmtNum(VIG[kv].mae_ia, 1) + ' vs ±' + fmtNum(VIG[kv].mae_model, 1)); if (VIG[kv].off) { apag.push(nv[kv]); } } }
       r += stRow('Vigilancia en vivo (2 semanas)', apag.length ? false : true, apag.length ? 'apagada: ' + apag.join(', ') : 'todas las IA aciertan más que los modelos', partes.length ? 'IA vs modelos: ' + partes.join(' · ') : 'empezando');
+    }
+    if (HEXTRA && (HEXTRA.hum || HEXTRA.dir)) {
+      var hx = [];
+      if (HEXTRA.hum) { hx.push('humedad ±' + fmtNum(HEXTRA.hum.mae_ia, 1) + ' % vs ±' + fmtNum(HEXTRA.hum.mae_model, 1) + (HEXTRA.hum.use ? '' : ' (no se usa)')); }
+      if (HEXTRA.dir) { hx.push('dirección del viento ±' + HEXTRA.dir.mae_ia + '° vs ±' + HEXTRA.dir.mae_model + '°' + (HEXTRA.dir.use ? '' : ' (no se usa)')); }
+      r += stRow('IA humedad y dirección (Salou)', (HEXTRA.hours || []).length ? true : null, hx.join(' · '));
+    }
+    if (TORM) {
+      r += stRow('IA de tormentas (METAR)', TORM.use ? true : null, TORM.brier_ia != null ? 'IA ' + fmtNum(TORM.brier_ia, 3) + ' vs modelo ' + fmtNum(TORM.brier_model, 3) + (TORM.use ? '' : ' (aún no se usa)') : 'aprendiendo (' + (TORM.storm_hours || 0) + ' horas con tormenta)');
     }
     if (RMIX && RMIX.stats) {
       var s60 = RMIX.stats['60'] || {}, s120 = RMIX.stats['120'] || {};
