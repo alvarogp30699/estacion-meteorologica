@@ -141,7 +141,7 @@ jobs:
         run: python3 tools/verificacion.py
       - name: IA por plazos (días 2 a 7) y tendencia 8–14 días
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: python3 -u tools/plazos.py
       - name: Duelo en Salou (IA de Salou contra IA provincial)
         continue-on-error: true

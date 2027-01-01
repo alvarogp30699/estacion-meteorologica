@@ -94,6 +94,11 @@ while a_ <= fin:
     for d_, pk in acc.items():
         arch[d_] = {k: {m: [round(max(v), 1), round(min(v), 1)] for m, v in mm.items() if len(v) >= 20} for k, mm in pk.items()}
     print("Archivo por plazos", a_, b_, "descargado")
+    os.makedirs("datos", exist_ok=True)
+    json.dump({"dias": arch}, open(CACHE, "w", encoding="utf-8"), separators=(",", ":"))  # se guarda por tramos
+    if time.time() - T0 > 300:
+        print("Archivo por plazos: se sigue en la próxima vuelta")
+        break
     a_ = b_ + timedelta(days=1)
     time.sleep(1)
 os.makedirs("datos", exist_ok=True)
