@@ -123,6 +123,7 @@ res = {"updated": ahora.isoformat(timespec="seconds"), "trainedOn": hoy.isoforma
        "metrics": {}, "days": {}, "trend": [], "sin": 2}
 corte = (hoy - timedelta(days=PRUEBA)).isoformat()
 fns = {}
+margenes = {}
 for k in PLAZOS:
     sk = str(k)
     # modelos que tienen archivo a este plazo (Météo-France solo llega a ~4 días)
@@ -150,7 +151,16 @@ for k in PLAZOS:
         fn, metodo, e_ia, cands = elegir(ent, pru, F)
         usa = e_ia < min(errs[mejor], e_med)
         fns[(k, q)] = (fn if usa else None, mods)
-        res["metrics"].setdefault(sk, {})[q] = {"mae_best": round(errs[mejor], 2), "best": NOMBRE[mejor], "mae_mean": round(e_med, 2),
+        # margen: cuánto se equivoca 8 de cada 10 veces, según lo que discrepan los modelos (poco, normal, mucho)
+        errs_abs = sorted(((f[1][len(mods) + 1], abs((fn(f[1]) if usa else f[1][len(mods)]) - f[2])) for f in pru))
+        tercio = max(1, len(errs_abs) // 3)
+        bins = []
+        for b0 in range(3):
+            parte = errs_abs[b0 * tercio:(b0 + 1) * tercio] if b0 < 2 else errs_abs[2 * tercio:]
+            ee = sorted(e for _, e in parte)
+            bins.append([round(parte[-1][0], 2) if parte else 99, round(ee[int(len(ee) * 0.8)] if ee else 1.5, 1)])
+        margenes[(k, q)] = bins
+        res["metrics"].setdefault(sk, {})[q] = {"margin": margenes[(k, q)], "mae_best": round(errs[mejor], 2), "best": NOMBRE[mejor], "mae_mean": round(e_med, 2),
                                                 "mae_ia": round(e_ia, 2), "use": usa, "test_days": len(pru), "models": len(mods), "method": metodo}
         print("Plazo %d días %s: mejor modelo %s ±%.2f · media ±%.2f → IA (%s) ±%.2f%s" % (k, q, NOMBRE[mejor], errs[mejor], e_med, metodo, e_ia, "" if usa else " (no se usa)"))
 
@@ -172,7 +182,15 @@ if fns:
                 vals = [(dd.get("temperature_2m_%s_%s" % (qq, m)) or [None] * (i + 1))[i] for m in f[1]]
                 if all(v is None for v in vals):
                     continue
-                out[qq] = round(f[0](rasgos(vals, d_, k)), 1)
+                xr = rasgos(vals, d_, k)
+                out[qq] = round(f[0](xr), 1)
+                sdv = xr[len(f[1]) + 1]
+                mb = margenes.get((k, qq)) or []
+                for lim_, m80 in mb:
+                    if sdv <= lim_:
+                        out["m" + qq] = m80; break
+                else:
+                    if mb: out["m" + qq] = mb[-1][1]
             res["days"][d_] = out
     except Exception as e:
         print("Previsión por plazos: falló", e)

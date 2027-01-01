@@ -398,6 +398,19 @@
   }
   /* IA por horas de la provincia de Tarragona (region_h.json): diferencia IA − modelo de las 3 estaciones
      más cercanas (a menos de 25 km; rachas a menos de 15 km), por cercanía. Devuelve f(horaLocal) → diferencia o null */
+  /* margen probable (8 de cada 10 veces) de la máxima y la mínima de un día */
+  function marginHtml(j, key, d) {
+    var mx = null, mn = null, pd = isHome && PLAZOS && PLAZOS.days ? PLAZOS.days[key] : null;
+    if (pd && pd.mmax != null) { mx = pd.mmax; }
+    if (pd && pd.mmin != null) { mn = pd.mmin; }
+    var base = null;
+    if (j >= 2) { base = plazoErr(j); } else if (isHome && MOS && MOS.metrics && MOS.metrics.max) { base = (MOS.metrics.max.mae_mos + MOS.metrics.min.mae_mos) / 2; } else if (REGION && REGION.metrics && REGION.metrics.max) { base = (REGION.metrics.max.mae_ia + REGION.metrics.min.mae_ia) / 2; }
+    if (base != null) { if (mx == null) { mx = 1.6 * base; } if (mn == null) { mn = 1.6 * base; } }
+    if (mx == null || !d.temperature_2m_max) { return ''; }
+    var a = d.temperature_2m_max[j], b = d.temperature_2m_min[j];
+    var r = function (v) { return fmtNum(Math.round(v * 2) / 2, 1); };
+    return '<div class="al-k">Lo más probable (8 de cada 10 veces): máx ' + r(a - mx) + '–' + r(a + mx) + '° · mín ' + r(b - mn) + '–' + r(b + mn) + '°</div>';
+  }
   var PLAZOS = null, REGION_P = null, REGION_P_CAT = null, MIX_ON = false, NOCHE = null, NOCHE_R = null;
   /* corrección provincial (IA − modelo) de un día en casa: 3 estaciones más cercanas; días 2–7 con su plazo */
   function provDelta(day) {
@@ -1991,7 +2004,7 @@
       '<button type="button" class="dp-x" aria-label="Cerrar">×</button></div>' +
       '<div class="dp-facts">' + fh + '</div>' +
       '<div class="dp-parts">' + resumen.join('') + '</div>' +
-      '<div class="dp-hours">' + cols + '</div>' + confHtml(confFor(key)) + (pe != null ? '<div class="al-k">A ' + j + ' días vista, la temperatura prevista falla de media ±' + fmtNum(pe, 1) + '° (comprobado en los últimos 60 días)' + (isHome && PLAZOS && PLAZOS.metrics[String(j)] && PLAZOS.metrics[String(j)].max.use ? ' · corregida con la IA de ese plazo' : '') + '</div>' : '') +
+      '<div class="dp-hours">' + cols + '</div>' + confHtml(confFor(key)) + marginHtml(j, key, d) + (pe != null ? '<div class="al-k">A ' + j + ' días vista, la temperatura prevista falla de media ±' + fmtNum(pe, 1) + '° (comprobado en los últimos 60 días)' + (isHome && PLAZOS && PLAZOS.metrics[String(j)] && PLAZOS.metrics[String(j)].max.use ? ' · corregida con la IA de ese plazo' : '') + '</div>' : '') +
       (j <= 1 ? '<button type="button" class="ix-btn" id="dp-ix">Índices: deporte, UV, estrellas, calor y heladas →</button>' : '') +
       '<div class="dp-foot">Previsión del modelo (Open-Meteo) · toca fuera para cerrar · se cierra sola en 30 s</div></div>';
     $('daypanel').className = 'on';
