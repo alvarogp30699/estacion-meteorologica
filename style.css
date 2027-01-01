@@ -875,7 +875,8 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
 #tomorrow .r { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* niveles: fit1 → fit4, de menos a más recorte */
 #app.fit1 #tomorrow .fr, #app.fit1 #summary .sx { display: none; }
-#app.fit2 #tomorrow .s, #app.fit2 #statusrow { display: none; }
+#app.fit2 #tomorrow .s { display: none; }
+#statusrow { -webkit-flex-shrink: 0; flex-shrink: 0; }
 #app.fit2 #clock { font-size: 68px; }
 #app.fit2 #stats .row { margin-bottom: 8px; }
 #app.fit3 #tomorrow { display: none !important; }
