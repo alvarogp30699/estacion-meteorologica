@@ -1,1 +1,1 @@
-{"updated":"2027-01-01T09:40:39+00:00","trainedOn":"2027-01-01","metrics":{"prob":{"brier_model":0.054,"brier_ia":0.051,"use":true,"unseen_brier_model":0.052,"unseen_brier_ia":0.052,"rain_days":415,"test":2419},"amount":{"mae_model":0.9,"mae_ia":1.0,"use":false}},"days":{},"pending_batches":0,"pairs":29473}
+{"updated":"2027-01-01T09:49:18+00:00","trainedOn":"2027-01-01","metrics":{},"days":{},"pending_batches":27,"pairs":13559}
