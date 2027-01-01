@@ -4026,6 +4026,14 @@
       var need = function () { return b.getBoundingClientRect().height * Z > avH; };
       if (need()) { b.className += ' cols'; if (need() && (window.innerWidth || 0) >= 1400) { b.className += ' cols3'; } }
     }
+    /* gráficas: en columnas la ventana es más ancha; para que no se estiren (letras deformadas) se mantiene su proporción */
+    var svgs = b.querySelectorAll('.dp-body svg[viewBox]');
+    for (var si = 0; si < svgs.length; si++) {
+      var sv = svgs[si];
+      if (sv.getAttribute('data-par') == null) { sv.setAttribute('data-par', sv.getAttribute('preserveAspectRatio') || ''); }
+      if (/cols/.test(b.className) && sv.getAttribute('data-par') === 'none') { sv.setAttribute('preserveAspectRatio', 'xMidYMid meet'); }
+      else if (sv.getAttribute('data-par')) { sv.setAttribute('preserveAspectRatio', sv.getAttribute('data-par')); }
+    }
     var r = b.getBoundingClientRect();
     if (!r.height || !r.width) { b.style.maxHeight = ''; return; }
     if (Z === 1 && r.height <= avH) { b.style.maxHeight = ''; return; }  /* tablet: si cabe, no se toca nada */
@@ -4037,7 +4045,11 @@
   function fitPanelSoon() { clearTimeout(fitPanelT); fitPanelT = setTimeout(function () { try { fitPanel(); } catch (eFp) { /* nada */ } }, 60); }
   try {
     var dpObs = document.getElementById('daypanel');
-    if (dpObs && window.MutationObserver) { new MutationObserver(fitPanelSoon).observe(dpObs, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); }
+    if (dpObs && window.MutationObserver) {
+      /* contenido nuevo dentro de la ventana, o que se abra/cierre (clase de #daypanel, no la de dentro: fitPanel la cambia) */
+      new MutationObserver(function (ms) { for (var mi = 0; mi < ms.length; mi++) { var t = ms[mi].target; if (ms[mi].type === 'childList' && !(ms[mi].addedNodes.length === 1 && ms[mi].addedNodes[0].className === 'dp-body')) { fitPanelSoon(); return; } if (ms[mi].type === 'attributes' && t === dpObs) { fitPanelSoon(); return; } } })
+        .observe(dpObs, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    }
     window.addEventListener('resize', fitPanelSoon);
   } catch (eMo) { /* nada */ }
   function fitScreen() {
