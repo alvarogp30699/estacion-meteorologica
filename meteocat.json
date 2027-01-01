@@ -1,5 +1,17 @@
 {
- "updated": "2027-01-01T08:00:56+00:00",
+ "updated": "2027-01-01T15:53:35+00:00",
  "zone": "Tarragonès",
- "alerts": []
+ "alerts": [
+  {
+   "level": "amarillo",
+   "event": "Viento",
+   "detail": "Racha máxima > 72 km/h (20 m/s)",
+   "description": "El vent bufarà de component oest. El llindar d'avís se superarà sobretot a les cotes més altes.",
+   "onset": "2027-01-02T06:00:00+01:00",
+   "expires": "2027-01-03T00:00:00+01:00",
+   "source": "Meteocat",
+   "headline": "",
+   "instruction": ""
+  }
+ ]
 }
