@@ -378,9 +378,9 @@
     getJSON('noche_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE_R = r; }, function () { NOCHE_R = null; });
     getJSON('niebla_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NIEBLA_R = r; if (fogOn) { drawFog(); } }, function () { NIEBLA_R = null; });
     getJSON('radar_mezcla.json?t=' + Math.floor(Date.now() / 1800000), function (r) { RMIX = r; }, function () { RMIX = null; });
-    getJSON('nieve.json?t=' + Math.floor(Date.now() / 1800000), function (r) { NIEVE = r; }, function () { NIEVE = null; });
+    getJSON('nieve.json?t=' + Math.floor(Date.now() / 1800000), function (r) { NIEVE = r; if (tsOn) { drawTs(); } }, function () { NIEVE = null; });
     getJSON('boyas_ia.json?t=' + Math.floor(Date.now() / 1800000), function (r) { BIA = r; }, function () { BIA = null; });
-    getJSON('tormentas.json?t=' + Math.floor(Date.now() / 900000), function (r) { TORM = r; }, function () { TORM = null; });
+    getJSON('tormentas.json?t=' + Math.floor(Date.now() / 900000), function (r) { TORM = r; if (tsOn) { drawTs(); } }, function () { TORM = null; });
     getJSON('horas_extra.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!HEXTRA; HEXTRA = r; if (W && isHome && !was) { renderWeather(W); } }, function () { HEXTRA = null; });
     getJSON('vigilancia.json?t=' + Math.floor(Date.now() / 3600000), function (r) { VIG = r; }, function () { VIG = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
@@ -2749,7 +2749,81 @@
       if (fogSatLayer.getElement()) { fogSatLayer.getElement().style.zIndex = 6; }
       txt.push('Satélite de niebla: blanco/amarillo = niebla o nubes bajas');
     }
-    if (lg) { lg.innerHTML = txt.join('<br>'); lg.className = txt.length ? 'on' : ''; }
+    LEG_FOG = txt; mapLegend();
+  }
+  var LEG_FOG = [], LEG_TS = [];
+  function mapLegend() {
+    var lg = $('fog-legend'), t = (fogOn ? LEG_FOG : []).concat(tsOn ? LEG_TS : []);
+    if (lg) { lg.innerHTML = t.join('<br>'); lg.className = t.length ? 'on' : ''; }
+  }
+  /* --- capa de tormentas y nieve: aeropuertos (IA de tormentas) y zonas de montaña (cota de nieve) --- */
+  var tsOn = false, tsLayer = null;
+  function drawTs() {
+    if (!map) { return; }
+    var b = $('ts-btn'); if (b) { b.className = tsOn ? 'on' : ''; }
+    if (tsLayer) { map.removeLayer(tsLayer); tsLayer = null; }
+    LEG_TS = [];
+    if (!tsOn) { mapLegend(); return; }
+    tsLayer = L.layerGroup();
+    var T = TORM || {}, A = T.airports || [], hay = false;
+    for (var a = 0; a < A.length; a++) {
+      (function (ap) {
+        var nw = T.now && T.now[ap.id], html, cls = 'ts0', pm = 0, tm = null;
+        if (T.use && T.prob && T.prob[ap.id]) {
+          var lim = Date.now() + 24 * 3600000;
+          for (var k in T.prob[ap.id]) { var tk = new Date(k).getTime(); if (tk >= Date.now() - 1800000 && tk <= lim && T.prob[ap.id][k] > pm) { pm = T.prob[ap.id][k]; tm = tk; } }
+        }
+        if (nw && nw.ts && freshIso(nw.t, 90)) { html = '⛈ ' + ap.name + ' · tormenta ahora'; cls = 'ts3'; hay = true; }
+        else if (pm >= 0.05) { html = '⛈ ' + Math.round(pm * 100) + ' % a las ' + pad(new Date(tm).getHours()) + ' h'; cls = pm >= 0.4 ? 'ts3' : (pm >= 0.15 ? 'ts2' : 'ts1'); hay = true; }
+        else { html = ap.name + ' ' + (T.use ? Math.round(pm * 100) + ' %' : '—'); }
+        var mk = L.marker([ap.lat, ap.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="tsm ' + cls + '">' + html + '</div>' }), keyboard: false, zIndexOffset: 650 });
+        mk.bindPopup('<b>Aeropuerto de ' + ap.name + '</b><br>' + (T.use ? 'Máxima probabilidad de tormenta en 24 h: ' + Math.round(pm * 100) + ' %' + (tm ? ' (a las ' + pad(new Date(tm).getHours()) + ' h)' : '') : 'La IA de tormentas aún está aprendiendo') +
+          (nw ? '<br><span style="opacity:.7">METAR ' + hhmm(new Date(nw.t)) + (nw.wx && nw.wx !== '-' ? ' · ' + esc(nw.wx) : '') + '</span>' : ''));
+        tsLayer.addLayer(mk);
+      })(A[a]);
+    }
+    LEG_TS.push(T.use ? (hay ? '⛈ Tormentas: probabilidad máxima en 24 h (IA)' : '⛈ Sin tormentas previstas en 24 h') : '⛈ IA de tormentas aprendiendo');
+    var N = NIEVE || {}, Z = N.zones || [], nv = false, dn = now(), hoyK = dn.getFullYear() + '-' + pad(dn.getMonth() + 1) + '-' + pad(dn.getDate());
+    for (var z = 0; z < Z.length; z++) {
+      (function (zn) {
+        var d1 = null, lin = [];
+        for (var j = 0; j < zn.days.length; j++) {
+          var dd = zn.days[j];
+          if (dd.d < hoyK) { continue; }
+          var nom = dd.d === hoyK ? 'Hoy' : DOW_LONG[parseLocal(dd.d + 'T12:00').getDay()].replace(/^./, function (c) { return c.toUpperCase(); });
+          lin.push(nom + ': ' + (dd.cota != null && dd.pr >= 0.5 ? 'cota ' + dd.cota + ' m' + (dd.snow_cm >= 0.5 ? ' · ' + fmtNum(dd.snow_cm, 1) + ' cm' : '') : 'sin precipitación'));
+          if (!d1 && dd.cota != null && dd.pr >= 0.5 && dd.cota <= 2200) { d1 = { dd: dd, nom: nom }; }
+        }
+        if (!d1) { return; }  /* sin nieve prevista: la zona no se pinta (lo dice la leyenda) */
+        var html = d1 ? '❄ ' + d1.dd.cota + ' m · ' + d1.nom.toLowerCase() + (d1.dd.snow_cm >= 1 ? ' · ' + Math.round(d1.dd.snow_cm) + ' cm' : '') : '❄ ' + zn.name.replace(/ \(.*\)$/, '') + ' · sin nieve';
+        if (d1) { nv = true; }
+        var mk = L.marker([zn.lat, zn.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="snm' + (d1 ? ' on' : '') + '">' + html + '</div>' }), keyboard: false, zIndexOffset: 640 });
+        mk.bindPopup('<b>' + esc(zn.name) + '</b><br>' + lin.join('<br>') + '<br><span style="opacity:.7">Cota = isoterma de 0 °C − 300 m en horas de lluvia o nieve</span>');
+        tsLayer.addLayer(mk);
+      })(Z[z]);
+    }
+    /* estaciones que miden nieve: probabilidad de nevada (IA) de hoy y mañana */
+    if (N.use && N.prob) {
+      for (var c in N.prob) {
+        var e = N.prob[c], pm2 = 0;
+        for (var dk in e.p) { if (dk >= hoyK && e.p[dk] > pm2) { pm2 = e.p[dk]; } }
+        if (pm2 < 0.2) { continue; }
+        tsLayer.addLayer(L.circleMarker([e.lat, e.lon], { radius: 5 + pm2 * 8, color: '#DDEBFF', weight: 1, fillColor: '#9CC8FF', fillOpacity: 0.55 + pm2 * 0.4 })
+          .bindPopup('<b>' + esc(e.name || c) + '</b> (' + Math.round(e.alt) + ' m)<br>Probabilidad de nevada (≥ 2 cm): ' + Math.round(pm2 * 100) + ' % (IA)'));
+        nv = true;
+      }
+    }
+    LEG_TS.push(nv ? '❄ Cota de nieve prevista · círculos: nevada probable (IA)' : '❄ Sin nieve prevista en la montaña');
+    tsLayer.addTo(map);
+    mapLegend();
+  }
+  function initTs() {
+    var b = $('ts-btn');
+    if (!b) { return; }
+    try { tsOn = localStorage.getItem('estacion-tormentas') === '1'; } catch (e) { tsOn = false; }
+    b.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } tsOn = !tsOn; try { localStorage.setItem('estacion-tormentas', tsOn ? '1' : '0'); } catch (e) { /* nada */ } drawTs(); };
+    setInterval(function () { if (tsOn) { drawTs(); } }, 10 * 60000);
+    drawTs();
   }
   function initFog() {
     var b = $('fog-btn');
@@ -3846,6 +3920,7 @@
     try { initStations(); } catch (e) { /* nada */ }
     try { drawBuoys(); } catch (eB) { /* nada */ }
     try { initFog(); } catch (eFg) { /* nada */ }
+    try { initTs(); } catch (eTs) { /* nada */ }
   }
 
   /* ---- Pantalla pequeña o en vertical: diseño de una columna (lo decide el CSS; aquí se ajusta el mapa) ---- */
