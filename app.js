@@ -378,6 +378,7 @@
     getJSON('region_lluvia_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_L_CAT = r; }, function () { REGION_L_CAT = null; });
     getJSON('noche.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE = r; }, function () { NOCHE = null; });
     getJSON('noche_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE_R = r; }, function () { NOCHE_R = null; });
+    getJSON('niebla_region.json?t=' + Math.floor(Date.now() / 3600000), function (r) { NIEBLA_R = r; }, function () { NIEBLA_R = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
     getJSON('region_h_cat.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H_CAT; REGION_H_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H_CAT = null; });
     getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
@@ -411,6 +412,7 @@
     var r = function (v) { return fmtNum(Math.round(v * 2) / 2, 1); };
     return '<div class="al-k">Lo más probable (8 de cada 10 veces): máx ' + r(a - mx) + '–' + r(a + mx) + '° · mín ' + r(b - mn) + '–' + r(b + mn) + '°</div>';
   }
+  var NIEBLA_R = null;
   var PLAZOS = null, REGION_P = null, REGION_P_CAT = null, MIX_ON = false, NOCHE = null, NOCHE_R = null;
   /* corrección provincial (IA − modelo) de un día en casa: 3 estaciones más cercanas; días 2–7 con su plazo */
   function provDelta(day) {
@@ -2280,7 +2282,13 @@
     var v = EXTRAS && EXTRAS.visib, h = W ? W.hourly : null, r = { now: null, fc: -1 };
     if (v && freshIso(v.t, 90)) { r.now = v; }
     var fi = EXTRAS && EXTRAS.niebla_ia;
-    if (h && isHome && fi && fi.use && fi.prob) {
+    /* fuera de casa: la IA de niebla del aeropuerto más cercano (a menos de 25 km), si la hay */
+    if (h && !isHome && NIEBLA_R && NIEBLA_R.use && NIEBLA_R.prob && NIEBLA_R.airports) {
+      var ba = null, bk = 26;
+      for (var ia = 0; ia < NIEBLA_R.airports.length; ia++) { var ap = NIEBLA_R.airports[ia], ka = distKm(cfg.lat, cfg.lon, ap.lat, ap.lon); if (ka < bk && NIEBLA_R.prob[ap.id]) { bk = ka; ba = ap; } }
+      if (ba) { fi = { use: true, prob: NIEBLA_R.prob[ba.id] }; r.airport = ba.name; }
+    }
+    if (h && (isHome || r.airport) && fi && fi.use && fi.prob) {
       /* la IA da la probabilidad de niebla de cada hora (aprendida con el METAR de Reus) */
       var idx0 = hourIndex(h, W.current);
       r.ia = true; r.pmax = 0;
