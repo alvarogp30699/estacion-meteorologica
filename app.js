@@ -330,6 +330,11 @@
         by[dm] = bm; MIX_ON = true;
       }
     }
+    /* mínima de esta noche con lo medido por la tarde (noche.json), si acierta más que la IA normal */
+    if (NOCHE && NOCHE.use && NOCHE.min != null && by[NOCHE.date] && (Date.now() - new Date(NOCHE.updated).getTime()) < 3 * 3600000) {
+      var bn = {}; for (var kn in by[NOCHE.date]) { if (by[NOCHE.date].hasOwnProperty(kn)) { bn[kn] = by[NOCHE.date][kn]; } }
+      bn.min = NOCHE.min; by[NOCHE.date] = bn;
+    }
     var ix = {};
     for (i = 0; i < h.time.length; i++) { var k = String(h.time[i]).slice(0, 10); (ix[k] = ix[k] || []).push(i); }
     for (var day in ix) {
@@ -371,6 +376,8 @@
     getJSON('region_plazos_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_P_CAT = r; }, function () { REGION_P_CAT = null; });
     getJSON('region_lluvia.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_L = r; }, function () { REGION_L = null; });
     getJSON('region_lluvia_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_L_CAT = r; }, function () { REGION_L_CAT = null; });
+    getJSON('noche.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE = r; }, function () { NOCHE = null; });
+    getJSON('noche_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE_R = r; }, function () { NOCHE_R = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
     getJSON('region_h_cat.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H_CAT; REGION_H_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H_CAT = null; });
     getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
@@ -391,7 +398,7 @@
   }
   /* IA por horas de la provincia de Tarragona (region_h.json): diferencia IA − modelo de las 3 estaciones
      más cercanas (a menos de 25 km; rachas a menos de 15 km), por cercanía. Devuelve f(horaLocal) → diferencia o null */
-  var PLAZOS = null, REGION_P = null, REGION_P_CAT = null, MIX_ON = false;
+  var PLAZOS = null, REGION_P = null, REGION_P_CAT = null, MIX_ON = false, NOCHE = null, NOCHE_R = null;
   /* corrección provincial (IA − modelo) de un día en casa: 3 estaciones más cercanas; días 2–7 con su plazo */
   function provDelta(day) {
     var R = REGION, m = R && R.metrics || {};
@@ -533,6 +540,12 @@
         }
       }
       var dMx = dd.max[1] ? dd.max[0] / dd.max[1] : 0, dMn = dd.min[1] ? dd.min[0] / dd.min[1] : 0;
+      /* mínima de esta noche con lo medido por la tarde en las estaciones cercanas */
+      if (NOCHE_R && NOCHE_R.use && NOCHE_R.date === day && NOCHE_R.stations && (Date.now() - new Date(NOCHE_R.updated).getTime()) < 3 * 3600000) {
+        var nsw = 0, nsv = 0;
+        for (var cn = 0; cn < cerca.length; cn++) { var nv = NOCHE_R.stations[cerca[cn].s.id]; if (nv) { var wn = 1 / Math.max(1, cerca[cn].km * cerca[cn].km); nsv += wn * (nv[0] - nv[1]); nsw += wn; } }
+        if (nsw) { dMn = nsv / nsw; }
+      }
       /* rachas: solo si hay una estación que mida rachas a menos de 15 km (en sitios sin estación la IA no mejora al modelo) */
       if (m.gust && m.gust.use) {
         var gw = 0, gr = 0;
