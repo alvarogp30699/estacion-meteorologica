@@ -15,7 +15,7 @@ concurrency:
 jobs:
   avisos:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
         with:
@@ -97,13 +97,13 @@ jobs:
         run: python3 -u tools/region.py
       - name: IA por horas de la provincia de Tarragona
         continue-on-error: true
-        timeout-minutes: 9
+        timeout-minutes: 16
         env:
           LIMITE_MIN: "6"
         run: python3 -u tools/region_horas.py
       - name: IA por horas de Cataluña
         continue-on-error: true
-        timeout-minutes: 14
+        timeout-minutes: 20
         env:
           REGION: cataluna
           LIMITE_MIN: "6"

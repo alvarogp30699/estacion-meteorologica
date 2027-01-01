@@ -31,6 +31,9 @@ T0 = time.time()
 LIMITE_S = int(os.environ.get("LIMITE_MIN", "6")) * 60
 # variables de la XEMA (lecturas cada 30 min): temperatura, viento y racha (a varias alturas según la estación)
 V_T, V_W, V_G = ["32"], ["30", "48", "46"], ["50", "53", "56"]
+VARS_H = ("temperature_2m", "wind_speed_10m", "wind_gusts_10m", "relative_humidity_2m", "wind_direction_10m")
+QUES = ("t", "w", "g", "h", "u", "v")
+V_H, V_D = ["33"], ["31", "49", "47"]  # humedad relativa y dirección del viento (misma altura que la velocidad)
 
 
 def leer(url, t=120):
@@ -62,7 +65,7 @@ def por_dia(carpeta):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.date()
 est = cargar(os.path.join(D, "estado.json"), {})
-if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("sin") == 3 and not os.environ.get("HORAS_DESDE_DIAS"):
+if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("sin") == 4 and not os.environ.get("HORAS_DESDE_DIAS"):
     print("IA por horas de la provincia: ya hecha hoy")
     sys.exit(0)
 ests = cargar(os.path.join("datos", CONF[2], "estaciones.json"), [])
@@ -74,8 +77,22 @@ POS = {e["id"]: e for e in ests}
 
 # ------------------------------------------------ cola de días por rellenar (medido y previsto)
 OBS_D, PREV_D = os.path.join(D, "obs"), os.path.join(D, "prev")
-tiene_o = {f[:10] for f in os.listdir(OBS_D)} if os.path.isdir(OBS_D) else set()
-tiene_p = {f[:10] for f in os.listdir(PREV_D)} if os.path.isdir(PREV_D) else set()
+def formato_nuevo(ruta, comas):
+    """¿el archivo ya trae humedad y dirección? (se mira solo la primera fila: cuántos valores tiene)"""
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            ini = f.read(600)
+        a = ini.index(":[", ini.index(":{") + 2) + 2
+        return ini[a:ini.index("]", a)].count(",") >= comas
+    except Exception:
+        try:
+            return open(ruta, encoding="utf-8").read(5).strip() in ("{}", "")  # día sin datos: no se repite
+        except Exception:
+            return False
+
+
+tiene_o = {f[:10] for f in os.listdir(OBS_D) if formato_nuevo(os.path.join(OBS_D, f), 4)} if os.path.isdir(OBS_D) else set()
+tiene_p = {f[:10] for f in os.listdir(PREV_D) if formato_nuevo(os.path.join(PREV_D, f), 19)} if os.path.isdir(PREV_D) else set()
 dias = []
 d_ = INICIO
 while d_ < hoy:
@@ -108,7 +125,7 @@ while falta_o and time.time() - T0 < LIMITE_S * 0.45:
                 r = leer("https://analisi.transparenciacatalunya.cat/resource/nzvn-apee.json?" + urllib.parse.urlencode({
                     "$select": "codi_estacio, codi_variable, data_lectura, valor_lectura",
                     "$where": "codi_estacio in(%s) AND data_lectura > '%sT00:00:00' AND data_lectura <= '%sT00:00:00' AND codi_variable in(%s)" % (
-                        ",".join("'%s'" % i for i in IDS[k:k + 14]), a, b, ",".join("'%s'" % v for v in V_T + V_W + V_G)),
+                        ",".join("'%s'" % i for i in IDS[k:k + 14]), a, b, ",".join("'%s'" % v for v in V_T + V_W + V_G + V_H + V_D)),
                     "$limit": 50000, "$offset": off}), 90)
             except Exception as e:
                 print("Medido por horas: falló", a, e); ok = False; break
@@ -132,6 +149,12 @@ while falta_o and time.time() - T0 < LIMITE_S * 0.45:
             pr = V_W.index(v)
             if pr <= s.get("wp", 9):
                 s["w"], s["wp"] = round(x * 3.6, 1), pr
+        elif v in V_H and t[14:16] == "00":
+            s["h"] = x
+        elif v in V_D and t[14:16] == "00":
+            pr = V_D.index(v)
+            if pr <= s.get("dp", 9):
+                s["d"], s["dp"] = x, pr
         elif v in V_G:
             pr = V_G.index(v)
             if pr < s.get("gp", 9):
@@ -141,7 +164,7 @@ while falta_o and time.time() - T0 < LIMITE_S * 0.45:
     for dd in tramo:
         dia = {}
         for c, hh in H.get(dd, {}).items():
-            dia[c] = {k: [v.get("t"), v.get("w"), v.get("g")] for k, v in hh.items()}
+            dia[c] = {k: [v.get("t"), v.get("w"), v.get("g"), v.get("h"), v.get("d")] for k, v in hh.items()}
         guardar(os.path.join(OBS_D, dd + ".json"), dia)
         falta_o.remove(dd); hechos_o += 1
 est["obs_dia"] = hoy.isoformat()
@@ -158,7 +181,7 @@ while falta_p and time.time() - T0 < LIMITE_S * 0.8:
             ok = False; break
         ids = IDS[k:k + 10]
         q = {"latitude": ",".join(str(POS[i]["lat"]) for i in ids), "longitude": ",".join(str(POS[i]["lon"]) for i in ids),
-             "hourly": ",".join(v + "_previous_day1" for v in ("temperature_2m", "wind_speed_10m", "wind_gusts_10m")),
+             "hourly": ",".join(v + "_previous_day1" for v in VARS_H),
              "models": ",".join(MODELOS), "timezone": "GMT", "start_date": a, "end_date": b}
         h = None
         for intento in range(3):
@@ -172,7 +195,7 @@ while falta_p and time.time() - T0 < LIMITE_S * 0.8:
             hh = loc["hourly"]
             for n, t in enumerate(hh["time"]):
                 g = lambda var, m: (hh.get(var + "_previous_day1_" + m) or [None] * (n + 1))[n]
-                fila = [g("temperature_2m", m) for m in MODELOS] + [g("wind_speed_10m", m) for m in MODELOS] + [g("wind_gusts_10m", m) for m in MODELOS]
+                fila = [g(var, m) for var in VARS_H for m in MODELOS]
                 if fila[0] is None and fila[1] is None:
                     continue
                 P.setdefault(t[:10], {}).setdefault(i, {})[t[11:13]] = [None if x is None else round(x, 1) for x in fila]
@@ -212,7 +235,24 @@ def rasgos(e, fila, hora, dd, que):
     if gm is None:
         return None
     g = [gm if x is None else x for x in g]  # el archivo de ECMWF no trae rachas
-    base = {"t": t, "w": w, "g": g}[que]
+    if que in ("h", "u", "v"):
+        if len(fila) < 20:
+            return None
+        hr, dr = fila[12:16], fila[16:20]
+        if que == "h":
+            hm = media(hr)
+            if hm is None:
+                return None
+            base = [hm if x is None else x for x in hr]
+        else:
+            fn = math.sin if que == "u" else math.cos
+            comp = [None if d_ is None else w_ * fn(math.radians(d_)) for w_, d_ in zip(w, dr)]
+            cm = media(comp)
+            if cm is None:
+                return None
+            base = [cm if x is None else x for x in comp]
+    else:
+        base = {"t": t, "w": w, "g": g}[que]
     hr = 2 * math.pi * int(hora) / 24
     doy = 2 * math.pi * date.fromisoformat(dd).timetuple().tm_yday / 365.25
     alt, co = e.get("alt", 100) / 100.0, min(e.get("coast", 20), 80) / 10.0
@@ -222,10 +262,10 @@ def rasgos(e, fila, hora, dd, que):
 
 
 OB, PR = por_dia(OBS_D), por_dia(PREV_D)
-F = {"t": [], "w": [], "g": []}
+F = {q: [] for q in QUES}
 # con un año entero de Cataluña son millones de horas: se aprende con una muestra fija de las horas antiguas
 # (las 2 últimas semanas, que sirven de prueba, se quedan enteras) para no quedarse sin memoria
-PASO = max(1, int(math.ceil(len(PR) * len(IDS) * 24 / 550000.0)))
+PASO = max(1, int(math.ceil(len(PR) * len(IDS) * 24 / 320000.0)))
 reciente = (hoy - timedelta(days=16)).isoformat()
 for dd, pdia in PR.items():
     odia = OB.get(dd) or {}
@@ -245,15 +285,27 @@ for dd, pdia in PR.items():
                 x = rasgos(e, fila, hh, dd, que)
                 if x is not None:
                     F[que].append((dd + "T" + hh + "|" + i, x, o[j]))
+            if len(o) >= 5:
+                if o[3] is not None:
+                    x = rasgos(e, fila, hh, dd, "h")
+                    if x is not None:
+                        F["h"].append((dd + "T" + hh + "|" + i, x, o[3]))
+                if o[1] is not None and o[4] is not None:
+                    for que, fn in (("u", math.sin), ("v", math.cos)):
+                        x = rasgos(e, fila, hh, dd, que)
+                        if x is not None:
+                            F[que].append((dd + "T" + hh + "|" + i, x, o[1] * fn(math.radians(o[4]))))
 n_dias = len({f[0][:10] for f in F["t"]})
 print("IA por horas de la provincia: %d horas-estación de temperatura (%d días)" % (len(F["t"]), n_dias))
 res = {"updated": ahora.isoformat(timespec="seconds"), "trainedOn": hoy.isoformat(), "metrics": {}, "days_learned": n_dias,
        "pending_days": max(len(falta_o), len(falta_p)), "stations": {}}
 sk = sklearn()
 modelos = {}
-NOMQ = {"t": "temperatura", "w": "viento", "g": "rachas"}
+NOMQ = {"t": "temperatura", "w": "viento", "g": "rachas", "h": "humedad", "u": "viento (componente este)", "v": "viento (componente norte)"}
+PRU = {}
+MODELOS_UV = {}
 prev_res = cargar(OUT, {})
-saltar = prev_res.get("trainedOn") == hoy.isoformat() and prev_res.get("stations") and max(len(falta_o), len(falta_p)) > 3 and est.get("sin") == 3
+saltar = prev_res.get("trainedOn") == hoy.isoformat() and prev_res.get("stations") and max(len(falta_o), len(falta_p)) > 3 and est.get("sin") == 4
 if saltar:
     prev_res["pending_days"] = max(len(falta_o), len(falta_p))
     guardar(OUT, prev_res)
@@ -263,7 +315,7 @@ if saltar:
 if n_dias >= 30 and sk:
     corte = (hoy - timedelta(days=14)).isoformat()
     ocultas = set(IDS[::5])
-    for que in ("t", "w", "g"):
+    for que in QUES:
         L = sorted(F[que])
         ent = [f for f in L if f[0][:10] < corte]
         pru = [f for f in L if f[0][:10] >= corte]
@@ -278,7 +330,9 @@ if n_dias >= 30 and sk:
             paso = len(ent) // 250000 + 1
             ent = ent[::paso]
         m = mk(); m.fit([f[1] for f in ent], [f[2] for f in ent], sample_weight=pesos(ent))
-        e_ia = float(mae([float(v) for v in m.predict([f[1] for f in pru])], [f[2] for f in pru]))
+        pp_ = [float(v) for v in m.predict([f[1] for f in pru])]
+        PRU[que] = {f[0]: (p_, f) for p_, f in zip(pp_, pru)}
+        e_ia = float(mae(pp_, [f[2] for f in pru]))
         ent2 = [f for f in ent if f[0][14:] not in ocultas]
         pru2 = [f for f in pru if f[0][14:] in ocultas]
         e_new = b_new = None
@@ -293,8 +347,33 @@ if n_dias >= 30 and sk:
                                "unseen_mae_best": None if b_new is None else round(b_new, 2), "unseen_mae_ia": None if e_new is None else round(e_new, 2),
                                "test_hours": len(pru), "use": usa, "unseen_ok": bool(e_new is not None and e_new < b_new)}
         modelos[que] = mf if usa else None
+        MODELOS_UV[que] = mf
         print("IA por horas %s: mejor modelo %s ±%.2f → IA ±%.2f · sitios no vistos %s → %s" % (
             NOMQ[que], NOMBRE[mejor], base, e_ia, None if b_new is None else round(b_new, 2), None if e_new is None else round(e_new, 2)))
+    # dirección del viento: error en grados (horas con ≥ 8 km/h medidos), IA frente a la dirección media de los modelos
+    modelos["d"] = None
+    if "u" in PRU and "v" in PRU:
+        def ang(a, b):
+            d_ = abs(a - b) % 360
+            return min(d_, 360 - d_)
+        em_, ei_ = [], []
+        for k_, (pu, fu) in PRU["u"].items():
+            if k_ not in PRU["v"]:
+                continue
+            pv, fv = PRU["v"][k_]
+            if math.hypot(fu[2], fv[2]) < 8 or math.hypot(fu[1][4], fv[1][4]) < 1:
+                continue
+            do = math.degrees(math.atan2(fu[2], fv[2]))
+            em_.append(ang(math.degrees(math.atan2(fu[1][4], fv[1][4])), do)); ei_.append(ang(math.degrees(math.atan2(pu, pv)), do))
+        if len(em_) >= 300:
+            usa_d = sum(ei_) < sum(em_)
+            res["metrics"]["d"] = {"name": "dirección del viento", "mae_best": round(sum(em_) / len(em_)), "mae_ia": round(sum(ei_) / len(ei_)), "test_hours": len(em_), "use": bool(usa_d)}
+            print("IA por horas dirección del viento: modelos ±%d° → IA ±%d° (%d horas)" % (res["metrics"]["d"]["mae_best"], res["metrics"]["d"]["mae_ia"], len(em_)))
+            if usa_d:
+                modelos["d"] = (MODELOS_UV.get("u"), MODELOS_UV.get("v"))
+    for q_ in ("u", "v"):
+        res["metrics"].pop(q_, None)
+        modelos[q_] = None
 else:
     print("IA por horas de la provincia: aprendiendo (hacen falta 30 días con medido y previsto; hay %d)" % n_dias)
 
@@ -305,7 +384,7 @@ if any(modelos.values()):
     for k in range(0, len(IDS), 20):
         ids = IDS[k:k + 20]
         q = {"latitude": ",".join(str(POS[i]["lat"]) for i in ids), "longitude": ",".join(str(POS[i]["lon"]) for i in ids),
-             "hourly": "temperature_2m,wind_speed_10m,wind_gusts_10m", "models": ",".join(MODELOS), "timezone": "GMT", "forecast_days": 4}
+             "hourly": ",".join(VARS_H), "models": ",".join(MODELOS), "timezone": "GMT", "forecast_days": 4}
         h = None
         for intento in range(4):
             try:
@@ -316,30 +395,41 @@ if any(modelos.values()):
             continue
         for i, loc in zip(ids, h if isinstance(h, list) else [h]):
             hh = loc["hourly"]; e = POS[i]
-            out = {"t": [], "w": [], "g": []}
-            X = {"t": [], "w": [], "g": []}
+            out = {"t": [], "w": [], "g": [], "h": [], "d": []}
+            X = {q: [] for q in QUES}
             for n, t in enumerate(hh["time"]):
                 if t + ":00Z" < res["start"]:
                     continue
                 if len(X["t"]) >= 72:
                     break
                 g = lambda var, m: (hh.get(var + "_" + m) or [None] * (n + 1))[n]
-                fila = [g("temperature_2m", m) for m in MODELOS] + [g("wind_speed_10m", m) for m in MODELOS] + [g("wind_gusts_10m", m) for m in MODELOS]
-                for que in ("t", "w", "g"):
+                fila = [g(var, m) for var in VARS_H for m in MODELOS]
+                for que in QUES:
                     X[que].append(rasgos(e, fila, t[11:13], t[:10], que))
-            for que in ("t", "w", "g"):
+            for que in ("t", "w", "g", "h"):
                 mdl = modelos.get(que)
                 ok_x = [x for x in X[que] if x is not None]
                 if mdl is None or not ok_x:
                     continue
                 pr = iter(mdl.predict(ok_x))
                 out[que] = [None if x is None else round(float(next(pr)) - x[4], 1) for x in X[que]]
+            # dirección: giro (grados) de la IA respecto a la dirección media de los modelos
+            if modelos.get("d") and modelos["d"][0] is not None and modelos["d"][1] is not None:
+                xu, xv = X["u"], X["v"]
+                okk = [n for n in range(len(xu)) if xu[n] is not None and n < len(xv) and xv[n] is not None]
+                if okk:
+                    pu = modelos["d"][0].predict([xu[n] for n in okk]); pv = modelos["d"][1].predict([xv[n] for n in okk])
+                    dd_ = [None] * len(xu)
+                    for n, a_, b_ in zip(okk, pu, pv):
+                        gi = math.degrees(math.atan2(a_, b_)) - math.degrees(math.atan2(xu[n][4], xv[n][4]))
+                        dd_[n] = int(round((gi + 180) % 360 - 180))
+                    out["d"] = dd_
             res["stations"][i] = {k2: v for k2, v in out.items() if any(z is not None for z in v)}
     print("Previsión por horas: %d estaciones" % len(res["stations"]))
     if res["stations"]:
         est["dia"] = hoy.isoformat()
         est["completo"] = not falta_o and not falta_p
-        est["sin"] = 3
+        est["sin"] = 4
     else:
         # sin previsión (Open-Meteo no responde): se mantiene la anterior y se reintenta en la próxima vuelta
         res["stations"], res["start"] = prev_res.get("stations", {}), prev_res.get("start")

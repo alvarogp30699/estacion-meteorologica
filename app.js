@@ -479,7 +479,7 @@
     if (que === 't' && !(mq.unseen_ok && mq.mae_ia <= 0.9 * mq.mae_best)) { return null; }
     var ests = (RD && RD.stations) || [], cerca = [], lim = que === 'g' ? 15 : 25;
     /* si en sitios sin estación no ha demostrado mejorar, solo muy cerca de una estación */
-    if (!mq.unseen_ok) { lim = 8; }
+    if (!mq.unseen_ok) { lim = que === 'd' ? 15 : 8; }
     for (var i = 0; i < ests.length; i++) {
       var s = ests[i], st = R.stations[s.id];
       if (!st || !st[que]) { continue; }
@@ -539,6 +539,10 @@
       if (di >= 0 && dl.wind_gusts_10m_max && dl._rawG) { dl.wind_gusts_10m_max[di] = Math.round(dl._rawG[di] * REGION_G[k]); }
       if (h._rawHG) { for (i = 0; i < h.time.length; i++) { if (String(h.time[i]).slice(0, 10) === k) { h.wind_gusts_10m[i] = Math.round(h._rawHG[i] * REGION_G[k]); } } }
     }
+    /* humedad y dirección del viento por horas (IA de la provincia o de Cataluña), sobre lo que dan los modelos */
+    var fh = rhDelta('h'), fd = rhDelta('d');
+    if (fh && h._rawRH) { for (i = 0; i < h.time.length; i++) { var ah = fh(h.time[i]); if (ah != null) { h.relative_humidity_2m[i] = Math.max(5, Math.min(100, Math.round(h._rawRH[i] + ah))); REGION_H_ON = true; } } }
+    if (fd && h._rawWD && h.wind_direction_10m) { for (i = 0; i < h.time.length; i++) { var ad = fd(h.time[i]); if (ad != null && h._rawWD[i] != null) { h.wind_direction_10m[i] = Math.round((h._rawWD[i] + ad + 360) % 360); REGION_H_ON = true; } } }
     var fw = rhDelta('w'), fg = rhDelta('g');
     if (fw && h._rawW) { for (i = 0; i < h.time.length; i++) { var a = fw(h.time[i]); if (a != null) { h.wind_speed_10m[i] = Math.max(0, Math.round(h._rawW[i] + a)); REGION_H_ON = true; } } }
     if (fg && h._rawHG) {
@@ -713,8 +717,8 @@
     try { mosWind(d); } catch (eW) { MOS_W = false; }
     try { mosRainGust(d); } catch (eG) { MOS_R = false; MOS_G = false; }
     try { mosHourRainGust(d); } catch (eH) { /* nada */ }
-    try { regionAfter(d); } catch (eRA) { /* nada */ }
     try { extraHours(d); } catch (eXH) { /* nada */ }
+    try { regionAfter(d); } catch (eRA) { /* nada */ }
     W = d;
     var cur = d.current, h = d.hourly, dl = d.daily;
     try { fogCheck(cur, h); } catch (eF) { /* nada */ }
@@ -4578,6 +4582,7 @@
     if (HEXTRA && HEXTRA.hum) { R('Humedad por horas', HEXTRA.hum.mae_model, HEXTRA.hum.mae_ia, ' %', HEXTRA.hum.use); }
     if (HEXTRA && HEXTRA.dir) { R('Dirección del viento', HEXTRA.dir.mae_model, HEXTRA.dir.mae_ia, '°', HEXTRA.dir.use, 0); }
     if (M.rain) { R('¿Lloverá? (acierto)', M.rain.brier_models, M.rain.brier_ia, '', M.rain.use, 3); }
+    if (M.rain && M.rain.mae_mm_ia != null) { R('Cuánto lloverá', M.rain.mae_mm_models, M.rain.mae_mm_ia, ' mm', M.rain.use); }
     if (M.gust) { R('Racha máxima del día', M.gust.mae_best, M.gust.mae_ia, ' km/h', M.gust.use); }
     if (M.sea && M.sea.wh) { R('Olas (boya)', M.sea.wh.mae_model, M.sea.wh.mae_ia, ' m', M.sea.wh.use, 2); }
     if (M.sea && M.sea.sst) { R('Agua del mar (boya)', M.sea.sst.mae_model, M.sea.sst.mae_ia, '°', M.sea.sst.use, 2); }
@@ -4594,6 +4599,8 @@
       if (hm.t) { R('Temperatura por horas', hm.t.mae_best, hm.t.mae_ia, '°', !!(hm.t.unseen_ok && hm.t.mae_ia <= 0.9 * hm.t.mae_best), 1, hm.t.unseen_ok ? '' : 'solo junto a las estaciones'); }
       if (hm.w) { R('Viento por horas', hm.w.mae_best, hm.w.mae_ia, ' km/h', hm.w.use); }
       if (hm.g) { R('Rachas por horas', hm.g.mae_best, hm.g.mae_ia, ' km/h', hm.g.use); }
+      R('Humedad por horas', hm.h ? hm.h.mae_best : null, hm.h ? hm.h.mae_ia : null, ' %', hm.h ? hm.h.use : null, 1, hm.h ? '' : 'descargando la humedad de las estaciones');
+      R('Dirección del viento', hm.d ? hm.d.mae_best : null, hm.d ? hm.d.mae_ia : null, '°', hm.d ? hm.d.use : null, 0, hm.d ? '' : 'descargando la dirección de las estaciones');
       if (lm.prob) { R('¿Lloverá? (acierto)', lm.prob.brier_model, lm.prob.brier_ia, '', lm.prob.use, 3); }
       if (lm.amount) { R('Cuánto lloverá', lm.amount.mae_model, lm.amount.mae_ia, ' mm', lm.amount.use); }
     });
