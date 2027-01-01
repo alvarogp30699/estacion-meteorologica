@@ -94,7 +94,7 @@ def guardar_por_mes(carpeta, datos, solo_meses=None):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.date()
 est = cargar(os.path.join(D, "estado.json"), {})
-if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("vars_v") == 2 and est.get("gust_v") == 1 and est.get("feat_v") == 5:
+if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("vars_v") == 2 and est.get("gust_v") == 1 and est.get("feat_v") == 5 and est.get("obs_rain_ok"):
     print("IA provincial: ya hecha hoy")
     sys.exit(0)
 
@@ -139,6 +139,7 @@ try:
             print("Variables diarias: falló", e_)
     if est.get("gust_code"):
         codigos.append((est["gust_code"], 2, desde if est.get("obs_gust_ok") else INICIO))
+    codigos.append(("1300", 3, desde if est.get("obs_rain_ok") else INICIO))  # lluvia del día (para la IA de lluvia)
     for var, pos, desde_v in codigos:
         off = 0
         while True:
@@ -146,18 +147,19 @@ try:
                                       "$where": "codi_variable='%s' AND data_lectura >= '%sT00:00:00' AND codi_estacio in(%s)" % (var, desde_v.isoformat(), ",".join("'%s'" % i for i in IDS)),
                                       "$order": "data_lectura", "$limit": 50000, "$offset": off})
             for r in d:
-                f = OBS.setdefault(r["codi_estacio"], {}).setdefault(r["data_lectura"][:10], [None, None, None])
-                while len(f) < 3:
+                f = OBS.setdefault(r["codi_estacio"], {}).setdefault(r["data_lectura"][:10], [None, None, None, None])
+                while len(f) < 4:
                     f.append(None)
                 v_ = float(r["valor"])
                 f[pos] = round(v_ * 3.6, 1) if pos == 2 else v_; nuevos += 1
             if len(d) < 50000:
                 break
             off += 50000
-    guardar_por_mes(os.path.join(D, "obs"), OBS, None if not (est.get("obs_ok") and est.get("obs_gust_ok")) else {desde.strftime("%Y-%m"), hoy.strftime("%Y-%m")})
+    guardar_por_mes(os.path.join(D, "obs"), OBS, None if not (est.get("obs_ok") and est.get("obs_gust_ok") and est.get("obs_rain_ok")) else {desde.strftime("%Y-%m"), hoy.strftime("%Y-%m")})
     est["obs_ok"] = True
     if est.get("gust_code"):
         est["obs_gust_ok"] = True
+    est["obs_rain_ok"] = True
     print("Medido: %d lecturas nuevas · %d estaciones con datos" % (nuevos, len(OBS)))
 except Exception as e:
     print("Medido: falló", e)

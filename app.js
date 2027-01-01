@@ -369,6 +369,8 @@
     getJSON('plazos.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!PLAZOS; PLAZOS = r; if (W && isHome && !was) { renderWeather(W); } }, function () { PLAZOS = null; });
     getJSON('region_plazos.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_P = r; }, function () { REGION_P = null; });
     getJSON('region_plazos_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_P_CAT = r; }, function () { REGION_P_CAT = null; });
+    getJSON('region_lluvia.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_L = r; }, function () { REGION_L = null; });
+    getJSON('region_lluvia_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_L_CAT = r; }, function () { REGION_L_CAT = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
     getJSON('region_h_cat.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H_CAT; REGION_H_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H_CAT = null; });
     getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
@@ -446,9 +448,41 @@
     };
   }
   /* después de los reinicios del viento y las rachas: rachas del día (IA provincial) y viento y rachas por horas */
+  /* lluvia fuera de casa: IA de lluvia de la provincia (o de Cataluña), 3 estaciones más cercanas a menos de 25 km */
+  var REGION_L = null, REGION_L_CAT = null, REGION_L_ON = false;
+  function regionRain(d) {
+    var dl = d.daily; REGION_L_ON = false;
+    if (isHome || !dl || !dl.precipitation_probability_max) { return; }
+    var pares = [[REGION_L, REGION], [REGION_L_CAT, REGION_CAT]];
+    for (var z = 0; z < pares.length; z++) {
+      var RL = pares[z][0], RS = pares[z][1];
+      if (!RL || !RL.days || !RL.metrics || !RS || !RS.stations) { continue; }
+      var up = RL.metrics.prob && RL.metrics.prob.use, ua = RL.metrics.amount && RL.metrics.amount.use;
+      if (!up && !ua) { continue; }
+      var cerca = [];
+      for (var i = 0; i < RS.stations.length; i++) { var s = RS.stations[i], dk = distKm(cfg.lat, cfg.lon, s.lat, s.lon); if (dk <= 25) { cerca.push({ id: s.id, km: dk }); } }
+      if (!cerca.length) { continue; }
+      cerca.sort(function (a, b) { return a.km - b.km; }); cerca = cerca.slice(0, 3);
+      for (var j = 0; j < dl.time.length; j++) {
+        var day = dl.time[j], D = RL.days[day];
+        if (!D) { continue; }
+        var sp = 0, wp = 0, sa = 0, wa = 0;
+        for (var c = 0; c < cerca.length; c++) {
+          var v = D[cerca[c].id], w = 1 / Math.max(1, cerca[c].km * cerca[c].km);
+          if (!v) { continue; }
+          if (up && v.p) { sp += w * (v.p[0] - v.p[1]); wp += w; }
+          if (ua && v.mm) { sa += w * (v.mm[0] - v.mm[1]); wa += w; }
+        }
+        if (wp) { dl.precipitation_probability_max[j] = Math.max(0, Math.min(100, Math.round(dl._rawP[j] + sp / wp))); REGION_L_ON = true; }
+        if (wa && dl.precipitation_sum) { dl.precipitation_sum[j] = Math.max(0, Math.round((dl._rawS[j] + sa / wa) * 10) / 10); REGION_L_ON = true; }
+      }
+      if (REGION_L_ON) { return; }
+    }
+  }
   function regionAfter(d) {
     var h = d.hourly, dl = d.daily, i, k;
     if (isHome || !h) { return; }
+    try { regionRain(d); } catch (eRR) { REGION_L_ON = false; }
     for (k in REGION_G) {
       if (!REGION_G.hasOwnProperty(k)) { continue; }
       var di = dl && dl.time ? dl.time.indexOf(k) : -1;
