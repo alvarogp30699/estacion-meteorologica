@@ -4556,6 +4556,8 @@
     return hhmm(new Date(t)) + ' · ' + (m < 1 ? 'ahora' : (m < 90 ? 'hace ' + m + ' min' : (m < 2880 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' días')));
   }
   function stRow(name, ok, val, note) {
+    /* lo de las IA ya está en su panel (🧠 Estado de las IA): aquí solo el estado de los datos */
+    if (/^(IA |Vigilancia en vivo|Mezcla en Salou|Acierto previsión)/.test(name)) { return ''; }
     var col = ok === true ? '#3DDC84' : (ok === false ? '#FF7A6B' : '#FFB86B');
     return '<div class="st-r"><i style="background:' + col + '"></i><b>' + name + '</b><span>' + val + (note ? '<em>' + note + '</em>' : '') + '</span></div>';
   }
@@ -4638,11 +4640,13 @@
           '</span><span class="ai-s">' + est + '</span></div>';
       }
     }
+    var ver = VERIF && VERIF.stats && VERIF.stats.p0 ? '<div class="ai-top">Acierto real de lo que enseña la app en Salou: <b>±' + fmtNum(VERIF.stats.p0.mae_max, 1) + '° máx · ±' + fmtNum(VERIF.stats.p0.mae_min, 1) + '° mín</b>' + (VERIF.stats.p0.n ? ' en ' + VERIF.stats.p0.n + ' días' : '') + '</div>' : '';
+    var mez = DUELO && DUELO.weights ? '<div class="ai-top">Mezcla en Salou: ' + Math.round(100 * (1 - DUELO.weights.prov)) + ' % IA de Salou · ' + Math.round(100 * DUELO.weights.prov) + ' % IA provincial</div>' : '';
     var cab = '<div class="ai-top"><b>' + on + ' de ' + tot + '</b> IA en uso · las demás se prueban cada día y se encienden solas cuando mejoran a los modelos' +
       (VIG ? '. Vigilancia en vivo: ' + (['salou', 'plazos', 'provincia', 'cataluna'].filter(function (k) { return VIG[k] && VIG[k].off; }).length ? '<b class="bad">alguna apagada</b>' : 'ninguna apagada') : '') + '</div>';
     var ley = '<div class="ai-ley">Error medio: modelos → IA (menos es mejor). En lluvia, niebla, tormentas y nieve es el error de probabilidad (Brier).</div>';
     showPanel(iconSvg('<path d="M9 3a3 3 0 0 0-3 3v1a3 3 0 0 0-2 5 3 3 0 0 0 2 5v1a3 3 0 0 0 6 0V3"/><path d="M15 3a3 3 0 0 1 3 3v1a3 3 0 0 1 2 5 3 3 0 0 1-2 5v1a3 3 0 0 1-6 0"/>', '#B48CFF'), 'Inteligencia artificial', 'Estado de las IA',
-      '<button type="button" class="ai-back" id="ai-back">← Diagnóstico</button>' + cab + resumen + html + ley);
+      '<button type="button" class="ai-back" id="ai-back">← Diagnóstico</button>' + cab + ver + mez + resumen + html + ley);
     var bk = $('ai-back'); if (bk) { bk.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } openStatusPanel(); }; }
   }
   function openStatusPanel() {
