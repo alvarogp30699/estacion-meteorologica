@@ -378,6 +378,7 @@
     getJSON('noche_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE_R = r; }, function () { NOCHE_R = null; });
     getJSON('niebla_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NIEBLA_R = r; if (fogOn) { drawFog(); } }, function () { NIEBLA_R = null; });
     getJSON('radar_mezcla.json?t=' + Math.floor(Date.now() / 1800000), function (r) { RMIX = r; }, function () { RMIX = null; });
+    getJSON('aire_region.json?t=' + Math.floor(Date.now() / 1800000), function (r) { AIR_R = r; if (!isHome) { try { loadAir(); } catch (eA) { /* nada */ } } }, function () { AIR_R = null; });
     getJSON('nieve.json?t=' + Math.floor(Date.now() / 1800000), function (r) { NIEVE = r; if (tsOn) { drawTs(); } }, function () { NIEVE = null; });
     getJSON('boyas_ia.json?t=' + Math.floor(Date.now() / 1800000), function (r) { BIA = r; }, function () { BIA = null; });
     getJSON('tormentas.json?t=' + Math.floor(Date.now() / 900000), function (r) { TORM = r; if (tsOn) { drawTs(); } }, function () { TORM = null; });
@@ -835,6 +836,26 @@
     el.className = 's' + (cls ? ' ' + cls : '');
   }
 
+  /* cuándo empieza o acaba la lluvia en las próximas 12 h, con la previsión por horas ya corregida por la IA
+     (probabilidad de cada hora ≥ 50 % y algo de lluvia prevista) */
+  function rainWindow(d) {
+    var h = d.hourly;
+    if (!h || !h.precipitation_probability) { return null; }
+    var i0 = hourIndex(h, d.current), ini = null, fin = null;
+    var moja = function (i) { return (h.precipitation_probability[i] || 0) >= 50 && (h.precipitation ? (h.precipitation[i] || 0) >= 0.1 : true); };
+    for (var i = i0 + 1; i <= i0 + 12 && i < h.time.length; i++) {
+      if (ini == null && moja(i)) { ini = i; } else if (ini != null && !moja(i)) { fin = i; break; }
+    }
+    if (ini == null) { return null; }
+    return { ini: parseLocal(h.time[ini]).getHours(), fin: fin != null ? parseLocal(h.time[fin]).getHours() : null };
+  }
+  function rainEnd(d) {
+    var h = d.hourly;
+    if (!h || !h.precipitation_probability) { return null; }
+    var i0 = hourIndex(h, d.current);
+    for (var i = i0 + 1; i <= i0 + 12 && i < h.time.length; i++) { if ((h.precipitation_probability[i] || 0) < 40 && (h.precipitation ? (h.precipitation[i] || 0) < 0.1 : true)) { return parseLocal(h.time[i]).getHours(); } }
+    return null;
+  }
   /* Lluvia en la próxima hora (datos cada 15 min; en España se interpolan del modelo horario) */
   var dryNow = false;
   function renderNextHour(d) {
@@ -872,7 +893,8 @@
     if (steps[0] >= WET) {
       var r = run(0);
       el.className = 'nh wet';
-      el.innerHTML = icon + (r >= 5 ? '<b>Lloviendo · seguirá la próxima hora</b>' : '<b>Lloviendo · para en ~' + (r * 15) + ' min</b>');
+      var re = r >= 5 ? rainEnd(d) : null;
+      el.innerHTML = icon + (r >= 5 ? '<b>Lloviendo · ' + (re != null ? 'hasta las ~' + pad(re) + ' h' : 'seguirá la próxima hora') + '</b>' : '<b>Lloviendo · para en ~' + (r * 15) + ' min</b>');
       return;
     }
     for (var s = 1; s <= 4 && s < steps.length; s++) {
@@ -884,7 +906,9 @@
       }
     }
     el.className = 'nh';
-    el.innerHTML = lineIcon(I_CHECK, '#3DDC84') + 'Sin lluvia la próxima hora';
+    var rw = null;
+    try { rw = rainWindow(d); } catch (eRw) { rw = null; }
+    el.innerHTML = lineIcon(I_CHECK, '#3DDC84') + 'Sin lluvia la próxima hora' + (rw ? '<span class="x">· lluvia probable hacia las ' + pad(rw.ini) + ' h' + (rw.fin != null ? ', hasta las ' + pad(rw.fin) + ' h' : '') + '</span>' : '');
   }
 
   /* Sol: el próximo evento (salida u ocaso) y el UV del día */
@@ -2212,10 +2236,27 @@
         }
         a.pollen = best;
       }
+      /* fuera de casa: IA del aire de Cataluña en la estación de la XVPCA más cercana (≤ 25 km), si mejora */
+      var ar = airRegion();
+      if (ar) { a.lvl = ar.lvl; a.aqi = ar.lvl * 20 + 10; a.pm25 = ar.pm25; a.ia = ar.name; }
       AIR = a;
       renderAir();
       if (W) { renderWeather(W); }
     }, function () { /* se mantiene el último dato */ });
+  }
+  var AIR_R = null;
+  function airRegion() {
+    var R = AIR_R;
+    if (!R || !R.stations || !R.metrics) { return null; }
+    var usa = false;
+    for (var c in R.metrics) { if (R.metrics[c].use) { usa = true; } }
+    if (!usa) { return null; }
+    var best = null, bk = 25.01;
+    for (var s in R.stations) { var e = R.stations[s], k = distKm(cfg.lat, cfg.lon, e.lat, e.lon); if (k < bk && e.hours && e.hours.length) { bk = k; best = e; } }
+    if (!best) { return null; }
+    var nw = Date.now(), h = null;
+    for (var i = 0; i < best.hours.length; i++) { var t = new Date(best.hours[i].t).getTime(); if (t <= nw + 1800000) { h = best.hours[i]; } }
+    return h ? { lvl: h.lvl, pm25: h.pm25, name: best.name } : null;
   }
   function aqiTxt(v) { for (var i = 0; i < AQI_TXT.length; i++) { if (v < AQI_TXT[i][0]) { return AQI_TXT[i][1]; } } return ''; }
   function pollenTxt(p) { return p ? ['bajo', 'moderado', 'alto'][p.level] + (p.level ? ' (' + p.name.toLowerCase() + ')' : '') : '--'; }
@@ -3819,13 +3860,36 @@
         var bwOk = BOYA && BOYA.wave_h != null && boyaFresh(BOYA.wave_time), btOk = BOYA && BOYA.temp != null && boyaFresh(BOYA.time);
         var cwv = bwOk ? BOYA.wave_h : mh.wave_height[ni], days = '';
         if (bwOk) { mp[ni].a = BOYA.wave_h; }
-        if (m.daily) { for (var q2 = 0; q2 < m.daily.time.length; q2++) { var dd2 = parseLocal(m.daily.time[q2] + 'T12:00'); days += '<div class="pt"><b>' + (q2 === 0 ? 'Hoy' : DOW[dd2.getDay()]) + '</b><span>' + fmtNum(m.daily.wave_height_max[q2] || 0, 1) + ' m · ' + douglas(m.daily.wave_height_max[q2]).toLowerCase() + '</span></div>'; } }
+        /* máximo de cada día con las olas ya corregidas por la IA (las horas que hay) */
+        var wmx = {};
+        for (var q3 = 0; q3 < mh.time.length && q3 < 72; q3++) { var dk3 = String(mh.time[q3]).slice(0, 10); if (mh.wave_height[q3] != null) { wmx[dk3] = Math.max(wmx[dk3] || 0, mh.wave_height[q3]); } }
+        if (m.daily) { for (var q2 = 0; q2 < m.daily.time.length; q2++) { var dd2 = parseLocal(m.daily.time[q2] + 'T12:00'), wv2 = iaMar && wmx[m.daily.time[q2]] != null ? wmx[m.daily.time[q2]] : m.daily.wave_height_max[q2]; days += '<div class="pt"><b>' + (q2 === 0 ? 'Hoy' : DOW[dd2.getDay()]) + '</b><span>' + fmtNum(wv2 || 0, 1) + ' m · ' + douglas(wv2).toLowerCase() + '</span></div>'; } }
+        /* parte de playa por franjas (hoy y mañana): olas corregidas, viento y agua */
+        var playa = '';
+        try {
+          var hw = W && W.hourly, agua = btOk ? BOYA.temp : (mh.sea_surface_temperature ? mh.sea_surface_temperature[ni] : null), filasP = [];
+          for (var dp = 0; dp < 2; dp++) {
+            var dbase = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate() + dp);
+            [['Mañana', 9, 13], ['Tarde', 14, 19]].forEach(function (fr) {
+              var fin = new Date(dbase.getTime()); fin.setHours(fr[2], 0, 0, 0);
+              if (fin <= nowD) { return; }
+              var ws = [], vs = [], gs = [];
+              for (var q4 = 0; q4 < mh.time.length && q4 < 72; q4++) { var t4 = parseLocal(mh.time[q4]); if (t4.getDate() === dbase.getDate() && t4.getHours() >= fr[1] && t4.getHours() <= fr[2] && mh.wave_height[q4] != null) { ws.push(mh.wave_height[q4]); } }
+              if (hw) { for (var q5 = 0; q5 < hw.time.length; q5++) { var t5 = parseLocal(hw.time[q5]); if (t5.getDate() === dbase.getDate() && t5.getMonth() === dbase.getMonth() && t5.getHours() >= fr[1] && t5.getHours() <= fr[2]) { vs.push(hw.wind_speed_10m[q5] || 0); gs.push(hw.wind_gusts_10m[q5] || 0); } } }
+              if (!ws.length) { return; }
+              var wm = Math.max.apply(null, ws), vm = vs.length ? Math.max.apply(null, vs) : null, gm = gs.length ? Math.max.apply(null, gs) : null;
+              var est = wm >= 1.25 || (gm != null && gm >= 50) ? ['Peligrosa', 'bad'] : (wm >= 0.6 || (vm != null && vm >= 25) ? ['Con olas o viento', 'mid'] : ['Buena', 'ok']);
+              filasP.push('<div class="pl-r ' + est[1] + '"><b>' + (dp === 0 ? 'Hoy' : 'Mañana') + ' · ' + fr[0].toLowerCase() + '</b><span>olas ' + fmtNum(wm, 1) + ' m' + (vm != null ? ' · viento ' + Math.round(vm) + ' km/h' : '') + '</span><i>' + est[0] + '</i></div>');
+            });
+          }
+          if (filasP.length) { playa = '<div class="al-k">Parte de playa' + (agua != null ? ' · agua ' + fmtNum(agua, 1) + '°' : '') + (iaMar ? ' · olas con IA' : '') + '</div>' + filasP.join(''); }
+        } catch (ePl) { playa = ''; }
         el.className = '';
         var per = bwOk && BOYA.wave_t ? BOYA.wave_t : (mh.wave_period ? mh.wave_period[ni] : null), wdr = bwOk && BOYA.wave_dir != null ? BOYA.wave_dir : (mh.wave_direction ? mh.wave_direction[ni] : null);
         el.innerHTML = factsHtml([['Olas ahora', cwv != null ? fmtNum(cwv, 1) + ' m' : '--', douglas(cwv) + (bwOk ? ' · boya' : ' · modelo')],
             ['Periodo', per != null ? Math.round(per) + ' s' : '--', wdr != null ? 'Vienen del ' + compass(wdr) : ''],
             ['Agua', btOk ? fmtNum(BOYA.temp, 1) + '°' : (mh.sea_surface_temperature && mh.sea_surface_temperature[ni] != null ? fmtNum(mh.sea_surface_temperature[ni], 1) + '°' : '--'), btOk ? 'medida en la boya de ' + boyaNom() + (BOYA.km ? ' (' + Math.round(BOYA.km) + ' km)' : '') : 'temperatura del mar (modelo)']]) +
-          '<div class="dp-parts">' + days + '</div>' +
+          '<div class="dp-parts">' + days + '</div>' + playa +
           buildChart(mp, { nowIdx: ni, aColor: '#5EC8FF', yMin: 0, minSpan: 1, every: 1, arrows: true, arrowEvery: 6, fmt: function (v) { return fmtNum(v, 1) + ' m'; } }) +
           legend([['#5EC8FF', 'altura de ola (m), próximos 3 días']]) + '<div class="ch-sub">Las flechas indican hacia dónde van las olas · ' + (iaMar ? 'previsión corregida con IA (boya de ' + (isHome ? 'Tarragona' : esc(BOYA && BOYA.name || '')) + ')' : 'previsión de modelo') + ' · no apta para navegación</div>' + seaIaHtml() + seaLevelHtml();
       }, function () { var el = $('sea-body'); if (el) { el.className = ''; el.innerHTML = '<div class="loc-empty">Sin conexión con la previsión del mar.</div>' + seaLevelHtml(); } });
@@ -4681,6 +4745,9 @@
       if (e1) { R('Aviso rachas ≥ 70 · ' + zz[0], e1.csi_model, e1.csi_ia, '', e1.casos >= 5 ? e1.use : null, 2, e1.casos < 5 ? 'pocos casos para probar (' + e1.casos + ')' : 'índice de éxito (más es mejor)', true); }
       if (e2) { R('Aviso helada · ' + zz[0], e2.csi_model, e2.csi_ia, '', e2.casos >= 5 ? e2.use : null, 2, e2.casos < 5 ? 'pocos casos para probar (' + e2.casos + ')' : 'índice de éxito (más es mejor)', true); }
     });
+    if (AIR_R && AIR_R.metrics) { var nm = { o3: 'Ozono', no2: 'NO₂', pm10: 'PM10', pm25: 'PM2,5' }; for (var ac in AIR_R.metrics) { var am = AIR_R.metrics[ac]; R('Aire · ' + nm[ac] + ' (Cataluña)', am.mae_model, am.mae_ia, ' µg/m³', am.use); } }
+    else { R('Aire (Cataluña)', null, null, '', null, 1, 'cargando el año de las estaciones de la XVPCA'); }
+    if (AIRJ && AIRJ.ia) { var nm2 = { o3: 'Ozono', no2: 'NO₂', pm10: 'PM10', pm25: 'PM2,5', so2: 'SO₂' }; for (var ac2 in AIRJ.ia) { var aj = AIRJ.ia[ac2]; if (nm2[ac2]) { R('Aire · ' + nm2[ac2] + ' (Vila-seca)', aj.mae_model, aj.mae_ia, ' µg/m³', aj.use); } } }
     if (NIEBLA_R) { R('Niebla (aeropuertos)', NIEBLA_R.brier_model, NIEBLA_R.brier_ia, '', NIEBLA_R.use, 3); }
     if (TORM) { R('Tormentas (aeropuertos)', TORM.brier_model, TORM.brier_ia, '', TORM.use, 4); }
     if (NIEVE) { R('Nevada en la montaña', NIEVE.brier_model, NIEVE.brier_ia, '', NIEVE.brier_ia != null ? NIEVE.use : null, 3, NIEVE.brier_ia == null ? 'aprendiendo' : ''); }

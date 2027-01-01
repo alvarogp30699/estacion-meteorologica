@@ -963,3 +963,10 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
   .ai-w { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
 }
 @media (min-width: 1100px) { .ai-r, .ai-w { padding: 2px 0; } .ai-g { margin: 5px 0 1px; } .ai-top { margin: 1px 0 2px; } }
+
+/* parte de playa */
+.pl-r { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 6px 0; border-bottom: 1px solid #1E2A40; font-size: 14px; }
+.pl-r b { -webkit-flex: 1; flex: 1; font-weight: 600; color: #E8EEF9; }
+.pl-r span { color: #B8C4DA; margin-right: 10px; }
+.pl-r i { font-style: normal; font-weight: 700; font-size: 12px; width: 120px; text-align: right; }
+.pl-r.ok i { color: #3DDC84; } .pl-r.mid i { color: #FFB86B; } .pl-r.bad i { color: #FF7A6B; }
