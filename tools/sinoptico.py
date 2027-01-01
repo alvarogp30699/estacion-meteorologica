@@ -93,7 +93,7 @@ def main():
     hoy = ahora.astimezone(TZ).date()
     S = cargar()
     arch = S.get("arch") or {}
-    con_altura = S.get("altura", True)
+    con_altura = S.get("altura_pr", True)   # ¿el archivo de previsiones trae variables en altura?
     lat = ",".join(str(p[1]) for p in PUNTOS); lon = ",".join(str(p[2]) for p in PUNTOS)
     # 1) archivo (lo previsto 1…7 días antes), desde 2025
     ini = date(2025, 1, 1)
@@ -122,7 +122,32 @@ def main():
             print("Sinóptico: el archivo devuelve la altura vacía; solo presiones"); con_altura = False
         print("Sinóptico: archivo", a_, b_)
         a_ = b_ + timedelta(days=1)
-        json.dump({"arch": arch, "prev": S.get("prev", {}), "altura": con_altura}, open(F, "w", encoding="utf-8"), separators=(",", ":"))
+        json.dump({"arch": arch, "prev": S.get("prev", {}), "altura_pr": con_altura, "altura": False}, open(F, "w", encoding="utf-8"), separators=(",", ":"))
+    # 1b) el archivo de previsiones no guarda las variables en altura: se toman del archivo histórico de
+    #     previsiones (lo que el modelo daba para ese mismo día) y se usan para todos los plazos
+    falta = sorted(d_ for d_, v in arch.items() if (v.get("1") or [None] * NR)[5] is None)
+    if falta and time.time() - T0 < 300:
+        a0, b0 = date.fromisoformat(falta[0]), date.fromisoformat(falta[-1])
+        while a0 <= b0 and time.time() - T0 < 300:
+            b1 = min(a0 + timedelta(days=180), b0)
+            q = {"latitude": PUNTOS[0][1], "longitude": PUNTOS[0][2], "hourly": "temperature_850hPa,geopotential_height_500hPa",
+                 "models": MODELO, "timezone": "Europe/Madrid", "start_date": a0.isoformat(), "end_date": b1.isoformat()}
+            try:
+                hh = get("https://historical-forecast-api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q))["hourly"]
+                acc = {}
+                for i, t in enumerate(hh["time"]):
+                    for j, n in ((0, "temperature_850hPa"), (1, "geopotential_height_500hPa")):
+                        w = (hh.get(n) or [None] * (i + 1))[i]
+                        if w is not None:
+                            acc.setdefault(t[:10], [[], []])[j].append(w)
+                for d_, (t8, z5) in acc.items():
+                    if d_ in arch and len(t8) >= 12 and len(z5) >= 12:
+                        for k in arch[d_]:
+                            arch[d_][k][5] = round(sum(t8) / len(t8), 1); arch[d_][k][6] = round(sum(z5) / len(z5), 0)
+                print("Sinóptico: altura del archivo histórico", a0, b1)
+            except Exception as e:
+                print("Sinóptico: archivo histórico de altura falló", e); break
+            a0 = b1 + timedelta(days=1)
     # 2) previsión actual (hoy y los próximos 7 días)
     prev = S.get("prev", {})
     try:
@@ -132,7 +157,10 @@ def main():
         print("Sinóptico: previsión de %d días" % len(prev))
     except Exception as e:
         print("Sinóptico: previsión falló", e)
-    json.dump({"arch": arch, "prev": prev, "altura": con_altura, "updated": ahora.isoformat(timespec="seconds")},
+    # la altura se usa como rasgo solo si el archivo la tiene casi toda (si no, entrenar y predecir no casarían)
+    n_alt = sum(1 for v in arch.values() if (v.get("1") or [None] * NR)[5] is not None)
+    altura = n_alt >= 0.9 * max(1, len(arch))
+    json.dump({"arch": arch, "prev": prev, "altura_pr": con_altura, "altura": altura, "updated": ahora.isoformat(timespec="seconds")},
               open(F, "w", encoding="utf-8"), separators=(",", ":"))
     d0 = hoy.isoformat()
     r = rasgos({"arch": arch, "prev": prev}, d0, 0)
