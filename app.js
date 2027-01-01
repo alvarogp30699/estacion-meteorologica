@@ -380,6 +380,8 @@
     getJSON('noche_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE_R = r; }, function () { NOCHE_R = null; });
     getJSON('niebla_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NIEBLA_R = r; if (fogOn) { drawFog(); } }, function () { NIEBLA_R = null; });
     getJSON('radar_mezcla.json?t=' + Math.floor(Date.now() / 1800000), function (r) { RMIX = r; }, function () { RMIX = null; });
+    getJSON('nieve.json?t=' + Math.floor(Date.now() / 1800000), function (r) { NIEVE = r; }, function () { NIEVE = null; });
+    getJSON('boyas_ia.json?t=' + Math.floor(Date.now() / 1800000), function (r) { BIA = r; }, function () { BIA = null; });
     getJSON('tormentas.json?t=' + Math.floor(Date.now() / 900000), function (r) { TORM = r; }, function () { TORM = null; });
     getJSON('horas_extra.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!HEXTRA; HEXTRA = r; if (W && isHome && !was) { renderWeather(W); } }, function () { HEXTRA = null; });
     getJSON('vigilancia.json?t=' + Math.floor(Date.now() / 3600000), function (r) { VIG = r; }, function () { VIG = null; });
@@ -416,7 +418,7 @@
     var r = function (v) { return fmtNum(Math.round(v * 2) / 2, 1); };
     return '<div class="al-k">Lo más probable (8 de cada 10 veces): máx ' + r(a - mx) + '–' + r(a + mx) + '° · mín ' + r(b - mn) + '–' + r(b + mn) + '°</div>';
   }
-  var NIEBLA_R = null, VIG = null, HEXTRA = null, TORM = null;
+  var NIEBLA_R = null, VIG = null, HEXTRA = null, TORM = null, BIA = null, NIEVE = null;
   /* humedad y dirección del viento por horas en casa (IA de horas_extra.json), si mejoran */
   function extraHours(d) {
     var h = d.hourly;
@@ -959,6 +961,10 @@
   }
   function seaIaHtml() {
     var sa = MOS && MOS.sea;
+    if (!isHome && BOYA && BIA && BIA.buoys && BIA.buoys[BOYA.id] && BOYA.id !== 'TARR') {
+      var bb = BIA.buoys[BOYA.id], lb = function (v, nom, u) { return v ? '<li>' + nom + ': error ' + fmtNum(v.mae_model, 1) + ' → <b>' + fmtNum(v.mae_ia, 1) + u + '</b>' + (v.use ? '' : ' (no mejora, no se aplica)') + '</li>' : ''; };
+      return '<div class="al-k">IA del mar · boya ' + esc(bb.name) + '</div><ul class="cur-l">' + lb(bb.wh, 'Olas', ' m') + lb(bb.sst, 'Temperatura del agua', '°') + '</ul>';
+    }
     if (!isHome || !sa) { return ''; }
     function l(v, nom, u) {
       if (!v) { return ''; }
@@ -2349,6 +2355,32 @@
     return r;
   }
 
+  /* --- Cota de nieve: zona de montaña más cercana (isoterma 0 °C − 300 m en horas de precipitación) --- */
+  function snowInfo() {
+    var N = NIEVE;
+    if (!N || !N.zones || !N.zones.length) { return null; }
+    var zn = null, bk = 1e9, za = N.zones_app || N.zones;
+    for (var i = 0; i < za.length; i++) { var k = distKm(cfg.lat, cfg.lon, za[i].lat, za[i].lon); if (k < bk) { bk = k; zn = za[i].name; } }
+    var z = null;
+    for (i = 0; i < N.zones.length; i++) { if (N.zones[i].name === zn) { z = N.zones[i]; } }
+    if (!z || bk > 150) { return null; }
+    var nd = now(), hoyK = nd.getFullYear() + '-' + pad(nd.getMonth() + 1) + '-' + pad(nd.getDate());
+    for (var j = 0; j < z.days.length; j++) {
+      var dd = z.days[j];
+      if (dd.d < hoyK || dd.cota == null || dd.pr < 1) { continue; }
+      if (dd.cota > 1600) { continue; }
+      var r = { cota: dd.cota, zona: z.name.replace(/ \(.*\)$/, ''), cm: dd.snow_cm, dw: dd.d === hoyK ? 'hoy' : (j > 0 && z.days[j - 1].d === hoyK ? 'mañana' : DOW_LONG[parseLocal(dd.d + 'T12:00').getDay()]), p: null };
+      /* IA de nieve nueva (estaciones de Meteocat que miden espesor), si acierta más que el modelo */
+      if (N.use && N.prob) {
+        var best = null, bd = 60;
+        for (var c in N.prob) { var e = N.prob[c], k2 = distKm(cfg.lat, cfg.lon, e.lat, e.lon); if (k2 < bd && e.p[dd.d] != null) { bd = k2; best = e; } }
+        if (best) { r.p = best.p[dd.d]; }
+      }
+      return r;
+    }
+    return null;
+  }
+
   /* --- Terremotos recientes destacables --- */
   function quakeNews() {
     var l = EXTRAS && EXTRAS.sismos && EXTRAS.sismos.list, n = now().getTime();
@@ -2377,6 +2409,8 @@
     var f = fogInfo();
     if (isHome && f.now && f.now.fog) { hi.push({ t: 'Niebla en Reus ahora: visibilidad ' + visTxt(f.now.km), i: '🌫' }); }
     else if (f.fc >= 0) { out.push({ t: 'Posible niebla hacia las ' + hNum(f.fc) + ' h' + (f.ia ? ' (' + Math.round(f.p * 100) + ' %, IA)' : ''), i: '🌫' }); }
+    var sn = snowInfo();
+    if (sn) { (sn.cota <= 800 ? hi : out).push({ t: 'Cota de nieve ' + sn.dw + ': ' + sn.cota + ' m en ' + sn.zona + (sn.cm >= 1 ? ' (' + Math.round(sn.cm) + ' cm arriba)' : '') + (sn.p != null ? ' · IA ' + Math.round(sn.p * 100) + ' % de nevada' : ''), i: '❄' }); }
     var ts = stormInfo();
     if (ts && ts.now) { hi.push({ t: 'Tormenta ahora en el aeropuerto de ' + ts.name, i: '⛈' }); }
     else if (ts && ts.p >= 0.25) { (ts.p >= 0.5 ? hi : out).push({ t: 'Tormentas probables hacia las ' + ts.h + ' h (' + Math.round(ts.p * 100) + ' %, IA de ' + ts.name + ')', i: '⛈' }); }
@@ -3631,6 +3665,8 @@
         var el = $('sea-body'); if (!el || !m.hourly) { return; }
         var mp = [], mh = m.hourly, ni = 0, nowD = now(), sh = {}, iaMar = false;
         if (isHome && MOS && MOS.sea && MOS.sea.wh && MOS.sea.wh.use && MOS.sea_hours) { for (var s0 = 0; s0 < MOS.sea_hours.length; s0++) { sh[MOS.sea_hours[s0].t] = MOS.sea_hours[s0]; } }
+        /* fuera de casa: la IA de la boya más cercana (Cap de Tortosa, Barcelona, Tordera, Cap de Creus), si allí mejora */
+        else if (!isHome && BOYA && BIA && BIA.hours && BIA.hours[BOYA.id] && BOYA.km <= 40) { var bh = BIA.hours[BOYA.id]; for (var s1 = 0; s1 < bh.length; s1++) { sh[bh[s1].t] = bh[s1]; } }
         for (var q = 0; q < mh.time.length && q < 72; q++) {
           var md = parseLocal(mh.time[q]), sk = sh[md.toISOString().slice(0, 13) + ':00Z'];
           if (md <= nowD) { ni = q; }
@@ -3650,7 +3686,7 @@
             ['Agua', btOk ? fmtNum(BOYA.temp, 1) + '°' : (mh.sea_surface_temperature && mh.sea_surface_temperature[ni] != null ? fmtNum(mh.sea_surface_temperature[ni], 1) + '°' : '--'), btOk ? 'medida en la boya de ' + boyaNom() + (BOYA.km ? ' (' + Math.round(BOYA.km) + ' km)' : '') : 'temperatura del mar (modelo)']]) +
           '<div class="dp-parts">' + days + '</div>' +
           buildChart(mp, { nowIdx: ni, aColor: '#5EC8FF', yMin: 0, minSpan: 1, every: 1, arrows: true, arrowEvery: 6, fmt: function (v) { return fmtNum(v, 1) + ' m'; } }) +
-          legend([['#5EC8FF', 'altura de ola (m), próximos 3 días']]) + '<div class="ch-sub">Las flechas indican hacia dónde van las olas · ' + (iaMar ? 'previsión corregida con IA (boya de Tarragona)' : 'previsión de modelo') + ' · no apta para navegación</div>' + seaIaHtml() + seaLevelHtml();
+          legend([['#5EC8FF', 'altura de ola (m), próximos 3 días']]) + '<div class="ch-sub">Las flechas indican hacia dónde van las olas · ' + (iaMar ? 'previsión corregida con IA (boya de ' + (isHome ? 'Tarragona' : esc(BOYA && BOYA.name || '')) + ')' : 'previsión de modelo') + ' · no apta para navegación</div>' + seaIaHtml() + seaLevelHtml();
       }, function () { var el = $('sea-body'); if (el) { el.className = ''; el.innerHTML = '<div class="loc-empty">Sin conexión con la previsión del mar.</div>' + seaLevelHtml(); } });
     } else if (k === 'air') {
       var J = AIRJ, nwA = J && J.now, body = '';
@@ -4469,6 +4505,14 @@
       if (HEXTRA.hum) { hx.push('humedad ±' + fmtNum(HEXTRA.hum.mae_ia, 1) + ' % vs ±' + fmtNum(HEXTRA.hum.mae_model, 1) + (HEXTRA.hum.use ? '' : ' (no se usa)')); }
       if (HEXTRA.dir) { hx.push('dirección del viento ±' + HEXTRA.dir.mae_ia + '° vs ±' + HEXTRA.dir.mae_model + '°' + (HEXTRA.dir.use ? '' : ' (no se usa)')); }
       r += stRow('IA humedad y dirección (Salou)', (HEXTRA.hours || []).length ? true : null, hx.join(' · '));
+    }
+    if (NIEVE) {
+      r += stRow('IA de nieve (espesor medido)', NIEVE.use ? true : null, NIEVE.brier_ia != null ? 'IA ' + fmtNum(NIEVE.brier_ia, 3) + ' vs modelo ' + fmtNum(NIEVE.brier_model, 3) + (NIEVE.use ? '' : ' (aún no se usa)') : 'aprendiendo (' + (NIEVE.stations || 0) + ' estaciones, ' + (NIEVE.snow_days || 0) + ' nevadas)');
+    }
+    if (BIA && BIA.buoys) {
+      var bl = [];
+      for (var bc in BIA.buoys) { var bv = BIA.buoys[bc]; if (bv.wh) { bl.push(bv.name.replace(/ \(.*\)$/, '') + ' olas ±' + fmtNum(bv.wh.mae_ia, 2) + ' vs ±' + fmtNum(bv.wh.mae_model, 2)); } }
+      r += stRow('IA del mar (otras boyas)', bl.length ? true : null, bl.length ? bl.join(' · ') : 'cargando el año de cada boya');
     }
     if (TORM) {
       r += stRow('IA de tormentas (METAR)', TORM.use ? true : null, TORM.brier_ia != null ? 'IA ' + fmtNum(TORM.brier_ia, 3) + ' vs modelo ' + fmtNum(TORM.brier_model, 3) + (TORM.use ? '' : ' (aún no se usa)') : 'aprendiendo (' + (TORM.storm_hours || 0) + ' horas con tormenta)');
