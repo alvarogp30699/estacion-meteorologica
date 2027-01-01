@@ -874,7 +874,8 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
 #hours .head .key { min-width: 0; overflow: hidden; text-overflow: ellipsis; -webkit-flex-shrink: 1; flex-shrink: 1; }
 #tomorrow .r { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* niveles: fit1 → fit4, de menos a más recorte */
-#app.fit1 #tomorrow .fr, #app.fit1 #summary .sx { display: none; }
+#app.fit1 #tomorrow .fr { display: none; }
+#app.fit3 #summary .sx { display: none; }
 #app.fit2 #tomorrow .s { display: none; }
 #statusrow { -webkit-flex-shrink: 0; flex-shrink: 0; }
 #app.fit2 #clock { font-size: 68px; }
@@ -883,3 +884,15 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
 #app.fit3 #now { padding-top: 12px; padding-bottom: 12px; }
 #app.fit4 #nexthour { display: none; }
 #app.fit4 #clock { font-size: 58px; }
+
+/* 7 días a la vista en pantallas anchas (tablet y PC) */
+@media (min-width: 900px) {
+  .day { -webkit-flex: 0 0 14.2857%; flex: 0 0 14.2857%; }
+  .day svg { width: 24px; height: 24px; }
+  .day .tx { margin-left: 6px; }
+  .day .n { font-size: 13px; }
+  .day .n span { margin-left: 3px; }
+  .day .d { font-size: 16px; }
+  .day .d .mn { font-size: 13px; }
+}
+@media (min-width: 900px) { .day .tx { min-width: 0; overflow: hidden; } }
