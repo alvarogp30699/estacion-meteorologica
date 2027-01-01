@@ -4629,7 +4629,7 @@
     for (var gi = 0; gi < grupos.length; gi++) {
       var gg = grupos[gi];
       if (!gg.r.length) { continue; }
-      html += '<div class="ai-g">' + gg.n + '</div>';
+      html += '<div class="ai-g">' + gg.n + '</div>';  /* el título se queda pegado a su primera fila al partir en columnas */
       for (var ri = 0; ri < gg.r.length; ri++) {
         var x = gg.r[ri], est, cl;
         tot++;
@@ -4646,7 +4646,7 @@
       (VIG ? '. Vigilancia en vivo: ' + (['salou', 'plazos', 'provincia', 'cataluna'].filter(function (k) { return VIG[k] && VIG[k].off; }).length ? '<b class="bad">alguna apagada</b>' : 'ninguna apagada') : '') + '</div>';
     var ley = '<div class="ai-ley">Error medio: modelos → IA (menos es mejor). En lluvia, niebla, tormentas y nieve es el error de probabilidad (Brier).</div>';
     showPanel(iconSvg('<path d="M9 3a3 3 0 0 0-3 3v1a3 3 0 0 0-2 5 3 3 0 0 0 2 5v1a3 3 0 0 0 6 0V3"/><path d="M15 3a3 3 0 0 1 3 3v1a3 3 0 0 1 2 5 3 3 0 0 1-2 5v1a3 3 0 0 1-6 0"/>', '#B48CFF'), 'Inteligencia artificial', 'Estado de las IA',
-      '<button type="button" class="ai-back" id="ai-back">← Diagnóstico</button>' + cab + ver + mez + resumen + html + ley);
+      '<button type="button" class="ai-back" id="ai-back">← Diagnóstico</button>' + cab + ver + mez + '<div class="ai-cols">' + resumen + html + '</div>' + ley);
     var bk = $('ai-back'); if (bk) { bk.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } openStatusPanel(); }; }
   }
   function openStatusPanel() {

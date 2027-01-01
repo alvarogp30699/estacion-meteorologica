@@ -942,3 +942,24 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
   .st-q { -webkit-column-break-inside: avoid; break-inside: avoid; }
   .ai-open { margin-bottom: 4px; padding: 8px 12px; }
 }
+
+/* Estado de las IA en 2 columnas en pantallas anchas */
+@media (min-width: 760px) {
+  .ai-cols { -webkit-column-count: 2; column-count: 2; -webkit-column-gap: 28px; column-gap: 28px; }
+  .ai-r, .ai-w { -webkit-column-break-inside: avoid; break-inside: avoid; padding: 4px 0; font-size: 13px; }
+  .ai-g { -webkit-column-break-after: avoid; break-after: avoid; margin: 8px 0 2px; }
+  .ai-cols > .ai-g:first-child { margin-top: 0; }
+  .ai-s { width: 74px; }
+  .ai-top { margin: 2px 0 4px; font-size: 13px; }
+  .ai-back { padding: 4px 10px; margin: 0 0 4px; }
+  .ai-ley { margin-top: 6px; }
+}
+@media (min-width: 1100px) {
+  .ai-cols { -webkit-column-count: 3; column-count: 3; -webkit-column-gap: 22px; column-gap: 22px; }
+  .ai-r, .ai-w { font-size: 12.5px; padding: 3px 0; }
+  .ai-s { width: 62px; font-size: 11px; }
+  .ai-v i { margin-left: 4px; }
+  .ai-r b em { font-size: 11px; }
+  .ai-w { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+}
+@media (min-width: 1100px) { .ai-r, .ai-w { padding: 2px 0; } .ai-g { margin: 5px 0 1px; } .ai-top { margin: 1px 0 2px; } }
