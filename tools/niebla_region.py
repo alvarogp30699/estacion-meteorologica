@@ -190,7 +190,9 @@ if len(filas) > 2000 and res["fog_hours"] >= 30:
             for k0 in range(0, len(pts), 100):
                 q = urllib.parse.urlencode({"latitude": ",".join("%.3f" % p[0] for p in pts[k0:k0 + 100]), "longitude": ",".join("%.3f" % p[1] for p in pts[k0:k0 + 100])})
                 alts += json.loads(leer("https://api.open-meteo.com/v1/elevation?" + q))["elevation"]
-            tierra = [k for k, a in enumerate(alts) if a is not None and a > 0]
+            # solo tierra y por debajo de 700 m: la IA ha aprendido con aeropuertos bajos; en la montaña lo que
+            # da el modelo son nubes pegadas a las cumbres y sería extrapolar
+            tierra = [k for k, a in enumerate(alts) if a is not None and 0 < a <= 700]
             horas = [ahora.replace(minute=0, second=0, microsecond=0) + timedelta(hours=h) for h in range(0, 25, 3)]
             P_ = [[None] * len(pts) for _ in horas]
             for k0 in range(0, len(tierra), 100):

@@ -2630,8 +2630,8 @@
       var cx = cv.getContext('2d'), im = cx.createImageData(G.nx, G.ny), alguno = false;
       for (var i = 0; i < G.ny; i++) { for (var j = 0; j < G.nx; j++) {
         var v = pv[i * G.nx + j], q = ((G.ny - 1 - i) * G.nx + j) * 4;
-        if (v == null || v < 20) { continue; }
-        im.data[q] = 225; im.data[q + 1] = 230; im.data[q + 2] = 240; im.data[q + 3] = Math.min(230, Math.round(v * 2.3)); alguno = true;
+        if (v == null || v < 35) { continue; }
+        im.data[q] = 225; im.data[q + 1] = 230; im.data[q + 2] = 240; im.data[q + 3] = Math.min(230, Math.round((v - 20) * 3)); alguno = true;
       } }
       cx.putImageData(im, 0, 0);
       var hh = new Date(G.times[ti]);
