@@ -352,6 +352,8 @@
     if (cfg.demo) { return; }
     getJSON('region.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION; REGION = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION = null; });
     getJSON('plazos.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!PLAZOS; PLAZOS = r; if (W && isHome && !was) { renderWeather(W); } }, function () { PLAZOS = null; });
+    getJSON('region_plazos.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_P = r; }, function () { REGION_P = null; });
+    getJSON('region_plazos_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_P_CAT = r; }, function () { REGION_P_CAT = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
     getJSON('region_h_cat.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H_CAT; REGION_H_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H_CAT = null; });
     getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
@@ -372,12 +374,14 @@
   }
   /* IA por horas de la provincia de Tarragona (region_h.json): diferencia IA − modelo de las 3 estaciones
      más cercanas (a menos de 25 km; rachas a menos de 15 km), por cercanía. Devuelve f(horaLocal) → diferencia o null */
-  var PLAZOS = null;
+  var PLAZOS = null, REGION_P = null, REGION_P_CAT = null;
   /* error medio real de la IA (o del mejor modelo si la IA no mejora) a N días vista */
   function plazoErr(lead) {
-    var m = PLAZOS && PLAZOS.metrics && PLAZOS.metrics[String(lead)];
+    var P = isHome ? PLAZOS : (REGION_ON && REGION_ON.label === 'IA de Cataluña' ? REGION_P_CAT : REGION_P);
+    var m = P && P.metrics && P.metrics[String(lead)];
     if (!m || !m.max) { return null; }
-    var a = m.max.use ? m.max.mae_ia : m.max.mae_best, b = m.min ? (m.min.use ? m.min.mae_ia : m.min.mae_best) : a;
+    var bm = function (x) { return x.use ? x.mae_ia : (x.mae_best != null ? x.mae_best : x.mae_model); };
+    var a = bm(m.max), b = m.min ? bm(m.min) : a;
     return Math.round((a + b) / 2 * 10) / 10;
   }
   var REGION_H = null, REGION_H_CAT = null, REGION_G = {}, REGION_H_ON = false, DUELO = null;
@@ -450,11 +454,16 @@
     for (var day in ix) {
       if (!ix.hasOwnProperty(day) || !R.days[day]) { continue; }
       var dd = { max: [0, 0], min: [0, 0] };
+      /* días 2 a 7: la IA de su plazo (si la hay y mejora), como en Salou */
+      var RP = R === REGION ? REGION_P : (R === REGION_CAT ? REGION_P_CAT : null), pdd = RP && RP.days && RP.days[day];
       for (var c = 0; c < cerca.length; c++) {
-        var v = R.days[day][cerca[c].s.id];
-        if (!v) { continue; }
+        var v = R.days[day][cerca[c].s.id], vp = pdd ? pdd[cerca[c].s.id] : null;
+        if (!v && !vp) { continue; }
         var w = 1 / Math.max(1, cerca[c].km * cerca[c].km);
-        for (var q in dd) { if (dd.hasOwnProperty(q) && v[q] && m[q] && m[q].use) { dd[q][0] += w * (v[q][0] - v[q][1]); dd[q][1] += w; } }
+        for (var q in dd) {
+          if (!dd.hasOwnProperty(q)) { continue; }
+          if (vp && vp[q]) { dd[q][0] += w * (vp[q][0] - vp[q][1]); dd[q][1] += w; } else if (v && v[q] && m[q] && m[q].use) { dd[q][0] += w * (v[q][0] - v[q][1]); dd[q][1] += w; }
+        }
       }
       var dMx = dd.max[1] ? dd.max[0] / dd.max[1] : 0, dMn = dd.min[1] ? dd.min[0] / dd.min[1] : 0;
       /* rachas: solo si hay una estación que mida rachas a menos de 15 km (en sitios sin estación la IA no mejora al modelo) */
@@ -1848,7 +1857,7 @@
     if (!W || !W.daily.time[j]) { return; }
     var d = W.daily, h = W.hourly, key = String(d.time[j]), n = now();
     var date = parseLocal(key + 'T12:00'), dw = wmo(d.weather_code[j], 1);
-    var idx = [], k, pe = isHome && j >= 2 ? plazoErr(j) : null;
+    var idx = [], k, pe = j >= 2 ? plazoErr(j) : null;
     for (k = 0; k < h.time.length; k++) { if (String(h.time[k]).slice(0, 10) === key) { idx.push(k); } }
 
     /* resumen por tramos del día */
@@ -1902,7 +1911,7 @@
       '<button type="button" class="dp-x" aria-label="Cerrar">×</button></div>' +
       '<div class="dp-facts">' + fh + '</div>' +
       '<div class="dp-parts">' + resumen.join('') + '</div>' +
-      '<div class="dp-hours">' + cols + '</div>' + confHtml(confFor(key)) + (pe != null ? '<div class="al-k">A ' + j + ' días vista, la temperatura prevista falla de media ±' + fmtNum(pe, 1) + '° (comprobado en los últimos 60 días)' + (PLAZOS.metrics[String(j)].max.use ? ' · corregida con la IA de ese plazo' : '') + '</div>' : '') +
+      '<div class="dp-hours">' + cols + '</div>' + confHtml(confFor(key)) + (pe != null ? '<div class="al-k">A ' + j + ' días vista, la temperatura prevista falla de media ±' + fmtNum(pe, 1) + '° (comprobado en los últimos 60 días)' + (isHome && PLAZOS && PLAZOS.metrics[String(j)] && PLAZOS.metrics[String(j)].max.use ? ' · corregida con la IA de ese plazo' : '') + '</div>' : '') +
       (j <= 1 ? '<button type="button" class="ix-btn" id="dp-ix">Índices: deporte, UV, estrellas, calor y heladas →</button>' : '') +
       '<div class="dp-foot">Previsión del modelo (Open-Meteo) · toca fuera para cerrar · se cierra sola en 30 s</div></div>';
     $('daypanel').className = 'on';
