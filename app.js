@@ -373,9 +373,7 @@
     getJSON('region.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION; REGION = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION = null; });
     getJSON('plazos.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!PLAZOS; PLAZOS = r; if (W && isHome && !was) { renderWeather(W); } }, function () { PLAZOS = null; });
     getJSON('region_plazos.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_P = r; }, function () { REGION_P = null; });
-    getJSON('region_plazos_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_P_CAT = r; }, function () { REGION_P_CAT = null; });
     getJSON('region_lluvia.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_L = r; }, function () { REGION_L = null; });
-    getJSON('region_lluvia_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_L_CAT = r; }, function () { REGION_L_CAT = null; });
     getJSON('noche.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE = r; }, function () { NOCHE = null; });
     getJSON('noche_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE_R = r; }, function () { NOCHE_R = null; });
     getJSON('niebla_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NIEBLA_R = r; if (fogOn) { drawFog(); } }, function () { NIEBLA_R = null; });
@@ -386,9 +384,15 @@
     getJSON('horas_extra.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!HEXTRA; HEXTRA = r; if (W && isHome && !was) { renderWeather(W); } }, function () { HEXTRA = null; });
     getJSON('vigilancia.json?t=' + Math.floor(Date.now() / 3600000), function (r) { VIG = r; }, function () { VIG = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
-    getJSON('region_h_cat.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H_CAT; REGION_H_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H_CAT = null; });
     getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
-    getJSON('region_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION_CAT; REGION_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_CAT = null; });
+    /* los archivos de Cataluña (los más grandes) se cargan después si estás en casa, para que la tablet arranque antes */
+    var catLoad = function () {
+      getJSON('region_plazos_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_P_CAT = r; }, function () { REGION_P_CAT = null; });
+      getJSON('region_lluvia_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_L_CAT = r; }, function () { REGION_L_CAT = null; });
+      getJSON('region_h_cat.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H_CAT; REGION_H_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H_CAT = null; });
+      getJSON('region_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { var was = !!REGION_CAT; REGION_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_CAT = null; });
+    };
+    if (isHome) { setTimeout(catLoad, 20000); } else { catLoad(); }
   }
   /* primero la IA de la provincia de Tarragona; si el lugar está fuera, la de Cataluña */
   function regionMap(d, raw, out) {

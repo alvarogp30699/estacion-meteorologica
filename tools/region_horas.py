@@ -10,7 +10,7 @@ Datos (todo sin clave):
 Se guarda un fichero por día en datos/region_h/obs y datos/region_h/prev (así cada día solo se añade un
 fichero nuevo y el repositorio no crece de más). Se rellena hacia atrás desde INICIO poco a poco.
 """
-import json, math, os, sys, time, urllib.parse, urllib.request
+import zlib, json, math, os, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone, date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -24,6 +24,8 @@ D = os.path.join("datos", CONF[0])
 OUT = CONF[1]
 UA = {"User-Agent": "Mozilla/5.0 (estacion-meteorologica, uso personal)"}
 INICIO = CONF[3]          # Tarragona: medio año hacia atrás; Cataluña: 4 meses (son muchas más estaciones)
+if os.environ.get("HORAS_DESDE_DIAS"):  # el relleno aparte (relleno.yml) va hacia atrás hasta un año entero
+    INICIO = min(INICIO, date.today() - timedelta(days=int(os.environ["HORAS_DESDE_DIAS"])))
 GUARDA_DIAS = 365
 T0 = time.time()
 LIMITE_S = int(os.environ.get("LIMITE_MIN", "6")) * 60
@@ -60,7 +62,7 @@ def por_dia(carpeta):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.date()
 est = cargar(os.path.join(D, "estado.json"), {})
-if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("sin") == 3:
+if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("sin") == 3 and not os.environ.get("HORAS_DESDE_DIAS"):
     print("IA por horas de la provincia: ya hecha hoy")
     sys.exit(0)
 ests = cargar(os.path.join("datos", CONF[2], "estaciones.json"), [])
@@ -190,6 +192,12 @@ for carp in (OBS_D, PREV_D):
             os.remove(os.path.join(carp, f))
 
 
+if os.environ.get("HORAS_DESDE_DIAS"):  # el relleno solo descarga; la IA se entrena en la descarga normal
+    est["cola_anual"] = max(len(falta_o), len(falta_p))
+    guardar(os.path.join(D, "estado.json"), est)
+    print("Relleno por horas: faltan %d días (%d s)" % (est["cola_anual"], time.time() - T0))
+    sys.exit(0)
+
 # ------------------------------------------------ 3) entrenar
 def media(xs):
     xs = [x for x in xs if x is not None]
@@ -215,6 +223,10 @@ def rasgos(e, fila, hora, dd, que):
 
 OB, PR = por_dia(OBS_D), por_dia(PREV_D)
 F = {"t": [], "w": [], "g": []}
+# con un año entero de Cataluña son millones de horas: se aprende con una muestra fija de las horas antiguas
+# (las 2 últimas semanas, que sirven de prueba, se quedan enteras) para no quedarse sin memoria
+PASO = max(1, int(math.ceil(len(PR) * len(IDS) * 24 / 550000.0)))
+reciente = (hoy - timedelta(days=16)).isoformat()
 for dd, pdia in PR.items():
     odia = OB.get(dd) or {}
     for i, horas in pdia.items():
@@ -222,6 +234,8 @@ for dd, pdia in PR.items():
         if not e or i not in odia:
             continue
         for hh, fila in horas.items():
+            if PASO > 1 and dd < reciente and (zlib.crc32((dd + hh + i).encode()) % PASO):
+                continue
             o = odia[i].get(hh)
             if not o:
                 continue

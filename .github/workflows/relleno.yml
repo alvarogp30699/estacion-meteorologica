@@ -56,10 +56,26 @@ jobs:
           REGION: cataluna
           LIMITE_MIN: "9"
         run: python3 -u tools/region_lluvia.py
+      - name: Archivo por horas de la provincia (un año hacia atrás)
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          REGION: tarragona
+          LIMITE_MIN: "9"
+          HORAS_DESDE_DIAS: "365"
+        run: python3 -u tools/region_horas.py
+      - name: Archivo por horas de Cataluña (un año hacia atrás)
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          REGION: cataluna
+          LIMITE_MIN: "9"
+          HORAS_DESDE_DIAS: "365"
+        run: python3 -u tools/region_horas.py
       - name: Guardar
         if: always()
         run: |
-          for f in region_lluvia.json datos/region_lluvia region_lluvia_cat.json datos/region_lluvia_cat region_plazos.json datos/region_plazos region_plazos_cat.json datos/region_plazos_cat; do [ -e "$f" ] && git add "$f"; done
+          for f in datos/region_h datos/region_h_cat region_lluvia.json datos/region_lluvia region_lluvia_cat.json datos/region_lluvia_cat region_plazos.json datos/region_plazos region_plazos_cat.json datos/region_plazos_cat; do [ -e "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "Nada que guardar"; exit 0; fi
           git config user.name "avisos-bot"
           git config user.email "avisos-bot@users.noreply.github.com"
@@ -76,6 +92,9 @@ jobs:
           n=0
           for z in ('region_plazos','region_plazos_cat','region_lluvia','region_lluvia_cat'):
               try: n+=len(json.load(open('datos/%s/estado.json'%z)).get('cola') or [])
+              except Exception: pass
+          for z in ('region_h','region_h_cat'):
+              try: n+=int(json.load(open('datos/%s/estado.json'%z)).get('cola_anual') or 0)
               except Exception: pass
           print(n)")
           echo "Lotes pendientes: $falta"
