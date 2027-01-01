@@ -20,6 +20,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main  # siempre lo último guardado (si no, una vuelta en cola repetiría lotes ya descargados)
+      - name: Situación sinóptica (borrascas, masas de aire, DANAs) para las IA
+        continue-on-error: true
+        timeout-minutes: 6
+        run: python3 -u tools/sinoptico.py
       - name: Avisos (MeteoAlarm, sin clave)
         env:
           ZONAS: "Litoral sur de Tarragona|Litoral sud de Tarragona"
@@ -125,10 +129,6 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         run: python3 tools/archivo_horas.py
-      - name: Situación sinóptica (borrascas, masas de aire, DANAs) para las IA
-        continue-on-error: true
-        timeout-minutes: 6
-        run: python3 -u tools/sinoptico.py
       - name: Corrección automática de la previsión (MOS, una vez al día)
         continue-on-error: true
         timeout-minutes: 18
