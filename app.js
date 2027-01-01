@@ -300,11 +300,11 @@
     REGION_ON = null; REGION_H_ON = false;
     /* fuera de casa, la IA provincial; en casa también si ha ganado el duelo diario a la de Salou (30 días o más) */
     if (!isHome) { try { regionMap(d, raw, out); } catch (eR) { REGION_ON = null; } return out; }
-    if (!MOS || !MOS.use || !MOS.days || !d.daily) { return out; }
+    if (!MOS || !MOS.use || !MOS.days || !d.daily || vigOff('salou')) { return out; }
     var by = {};
     for (i = 0; i < MOS.days.length; i++) { by[MOS.days[i].date] = MOS.days[i]; }
     /* días 2 a 7: la IA de su plazo (aprendida con lo que los modelos preveían esos días antes), si mejora */
-    if (PLAZOS && PLAZOS.days) {
+    if (PLAZOS && PLAZOS.days && !vigOff('plazos')) {
       for (var pd in PLAZOS.days) {
         if (!PLAZOS.days.hasOwnProperty(pd)) { continue; }
         var pv = PLAZOS.days[pd], b0 = by[pd] || {}, b2 = {};
@@ -380,6 +380,8 @@
     getJSON('noche_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE_R = r; }, function () { NOCHE_R = null; });
     getJSON('niebla_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NIEBLA_R = r; if (fogOn) { drawFog(); } }, function () { NIEBLA_R = null; });
     getJSON('radar_mezcla.json?t=' + Math.floor(Date.now() / 1800000), function (r) { RMIX = r; }, function () { RMIX = null; });
+    getJSON('horas_extra.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!HEXTRA; HEXTRA = r; if (W && isHome && !was) { renderWeather(W); } }, function () { HEXTRA = null; });
+    getJSON('vigilancia.json?t=' + Math.floor(Date.now() / 3600000), function (r) { VIG = r; }, function () { VIG = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
     getJSON('region_h_cat.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H_CAT; REGION_H_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H_CAT = null; });
     getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
@@ -388,8 +390,8 @@
   /* primero la IA de la provincia de Tarragona; si el lugar está fuera, la de Cataluña */
   function regionMap(d, raw, out) {
     REGION_G = {};
-    regionMapWith(REGION, 'IA provincial', d, raw, out);
-    if (!REGION_ON) { regionMapWith(REGION_CAT, 'IA de Cataluña', d, raw, out); }
+    if (!vigOff('provincia')) { regionMapWith(REGION, 'IA provincial', d, raw, out); }
+    if (!REGION_ON && !vigOff('cataluna')) { regionMapWith(REGION_CAT, 'IA de Cataluña', d, raw, out); }
     /* IA por horas de la provincia: la temperatura de cada hora (manda sobre el reparto de la máx/mín) */
     var f = rhDelta('t');
     if (f) {
@@ -413,7 +415,25 @@
     var r = function (v) { return fmtNum(Math.round(v * 2) / 2, 1); };
     return '<div class="al-k">Lo más probable (8 de cada 10 veces): máx ' + r(a - mx) + '–' + r(a + mx) + '° · mín ' + r(b - mn) + '–' + r(b + mn) + '°</div>';
   }
-  var NIEBLA_R = null;
+  var NIEBLA_R = null, VIG = null, HEXTRA = null;
+  /* humedad y dirección del viento por horas en casa (IA de horas_extra.json), si mejoran */
+  function extraHours(d) {
+    var h = d.hourly;
+    if (!h) { return; }
+    if (!h._rawRH && h.relative_humidity_2m) { h._rawRH = h.relative_humidity_2m.slice(); h._rawWD = (h.wind_direction_10m || []).slice(); }
+    if (h._rawRH) { h.relative_humidity_2m = h._rawRH.slice(); if (h.wind_direction_10m) { h.wind_direction_10m = h._rawWD.slice(); } }
+    if (!isHome || !HEXTRA || !HEXTRA.hours || !HEXTRA.hours.length) { return; }
+    var by = {};
+    for (var i = 0; i < HEXTRA.hours.length; i++) { by[HEXTRA.hours[i].t] = HEXTRA.hours[i]; }
+    for (i = 0; i < h.time.length; i++) {
+      var e = by[parseLocal(h.time[i]).toISOString().slice(0, 13) + ':00Z'];
+      if (!e) { continue; }
+      if (e.hum != null && h.relative_humidity_2m) { h.relative_humidity_2m[i] = e.hum; }
+      if (e.dir != null && h.wind_direction_10m) { h.wind_direction_10m[i] = e.dir; }
+    }
+  }
+  /* vigilancia en vivo: si una IA falla más que los modelos las últimas 2 semanas, no se usa */
+  function vigOff(k) { return !!(VIG && VIG[k] && VIG[k].off); }
   var PLAZOS = null, REGION_P = null, REGION_P_CAT = null, MIX_ON = false, NOCHE = null, NOCHE_R = null;
   /* corrección provincial (IA − modelo) de un día en casa: 3 estaciones más cercanas; días 2–7 con su plazo */
   function provDelta(day) {
@@ -687,6 +707,7 @@
     try { mosRainGust(d); } catch (eG) { MOS_R = false; MOS_G = false; }
     try { mosHourRainGust(d); } catch (eH) { /* nada */ }
     try { regionAfter(d); } catch (eRA) { /* nada */ }
+    try { extraHours(d); } catch (eXH) { /* nada */ }
     W = d;
     var cur = d.current, h = d.hourly, dl = d.daily;
     try { fogCheck(cur, h); } catch (eF) { /* nada */ }
@@ -4415,6 +4436,11 @@
     }
     var age = radarAgeMin();
     r += stRow('Radar', obsFrames.length ? age <= cfg.radarStaleMin : false, obsFrames.length ? 'imagen de hace ' + age + ' min' : 'sin imágenes');
+    if (VIG) {
+      var nv = { salou: 'Salou', plazos: 'Salou a 2–4 días', provincia: 'provincia', cataluna: 'Cataluña' }, partes = [], apag = [];
+      for (var kv in nv) { if (VIG[kv] && VIG[kv].days) { partes.push(nv[kv] + ' ±' + fmtNum(VIG[kv].mae_ia, 1) + ' vs ±' + fmtNum(VIG[kv].mae_model, 1)); if (VIG[kv].off) { apag.push(nv[kv]); } } }
+      r += stRow('Vigilancia en vivo (2 semanas)', apag.length ? false : true, apag.length ? 'apagada: ' + apag.join(', ') : 'todas las IA aciertan más que los modelos', partes.length ? 'IA vs modelos: ' + partes.join(' · ') : 'empezando');
+    }
     if (RMIX && RMIX.stats) {
       var s60 = RMIX.stats['60'] || {}, s120 = RMIX.stats['120'] || {};
       r += stRow('IA radar previsto + modelo', RMIX.ready ? true : null, RMIX.ready ? 'decide cuánto dura el radar previsto' : 'aprendiendo (' + (s60.wet || 0) + ' de 200 casos con lluvia)',
