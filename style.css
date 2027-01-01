@@ -867,3 +867,18 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
   border-radius: 12px; padding: 2px 7px; white-space: nowrap; font-size: 12px; color: #E6F4FF; box-shadow: 0 1px 4px rgba(0,0,0,0.5); cursor: pointer; }
 .buoy span { margin-right: 3px; }
 .buoy i { font-style: normal; opacity: 0.8; margin-left: 4px; }
+
+/* ---------- Que nada se salga de la pantalla ---------- */
+.tsrc, #range { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hours .head .ttl { -webkit-flex-shrink: 0; flex-shrink: 0; margin-right: 8px; }
+#hours .head .key { min-width: 0; overflow: hidden; text-overflow: ellipsis; -webkit-flex-shrink: 1; flex-shrink: 1; }
+#tomorrow .r { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* niveles: fit1 → fit4, de menos a más recorte */
+#app.fit1 #tomorrow .fr, #app.fit1 #summary .sx { display: none; }
+#app.fit2 #tomorrow .s, #app.fit2 #statusrow { display: none; }
+#app.fit2 #clock { font-size: 68px; }
+#app.fit2 #stats .row { margin-bottom: 8px; }
+#app.fit3 #tomorrow { display: none !important; }
+#app.fit3 #now { padding-top: 12px; padding-bottom: 12px; }
+#app.fit4 #nexthour { display: none; }
+#app.fit4 #clock { font-size: 58px; }

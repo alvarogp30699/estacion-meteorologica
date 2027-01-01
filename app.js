@@ -555,6 +555,7 @@
     }
   }
   function renderWeather(d) {
+    setTimeout(function () { fitScreen(); fixMapSize(); }, 400);
     try { applyBias(d); } catch (eB) { BIAS = null; }
     try { mosWind(d); } catch (eW) { MOS_W = false; }
     try { mosRainGust(d); } catch (eG) { MOS_R = false; MOS_G = false; }
@@ -1261,7 +1262,7 @@
     var k = doy(now()), tot = 0, nrm = 0, i;
     if (st != null) { tot = st; } else { for (i = 0; i <= k && i < YEAR.days.length; i++) { tot += YEAR.days[i]; } }
     if (NORM && NORM.rn) { for (i = 0; i <= k; i++) { nrm += NORM.rn[i] || 0; } }
-    return { tot: tot, nrm: nrm, pct: nrm > 0 ? Math.round((tot / nrm - 1) * 100) : null, measured: st != null };
+    return { tot: tot, nrm: nrm, pct: nrm >= 10 ? Math.round((tot / nrm - 1) * 100) : null, measured: st != null };
   }
   /* récords del día de hoy */
   function todayRecord(j) {
@@ -2815,8 +2816,8 @@
   function T1(v) { if (v == null || isNaN(v)) { return '--'; } var r = Math.round(v * 10) / 10; return fmtNum(r === 0 ? 0 : r, 1); }
   function todayMaxMin(o, sb) {
     var v = todayVals(o, W), mx = sb ? sb.mx : v.mx, mn = sb ? sb.mn : v.mn, fmx = v.fmx, fmn = v.fmn;
-    var sMx = fmx > mx + 0.5 ? 'Máx ' + T1(fmx) + '° prev.' : 'Máx ' + fmtNum(mx, 1) + '°';
-    var sMn = fmn < mn - 0.5 ? 'Mín ' + T1(fmn) + '° prev.' : 'Mín ' + fmtNum(mn, 1) + '°';
+    var sMx = fmx > mx + 0.5 ? 'Máx ' + T1(fmx) + '°' : 'Máx ' + fmtNum(mx, 1) + '°';
+    var sMn = fmn < mn - 0.5 ? 'Mín ' + T1(fmn) + '°' : 'Mín ' + fmtNum(mn, 1) + '°';
     return sMx + ' · ' + sMn;
   }
   /* Lluvia medida ahora mismo (prevalece sobre el radar y el modelo) */
@@ -3483,7 +3484,18 @@
     dayTimer = setTimeout(closeDay, 30000);
   }
 
-  function afterAlertLayout() { renderHoursBand(); fixMapSize(); drawCurveLine(); }
+  function afterAlertLayout() { renderHoursBand(); fitScreen(); fixMapSize(); drawCurveLine(); }
+  /* Si algo no cabe en la pantalla (tablet), se esconde por niveles lo menos importante en vez de cortarse */
+  function fitScreen() {
+    var app = $('app'), L = $('left'), R = $('right');
+    if (!app || !L || !R) { return; }
+    app.className = app.className.replace(/\s*fit[1-4]/g, '');
+    if (window.innerWidth < 900) { return; }
+    function over() { return L.scrollHeight > L.clientHeight + 1 || R.scrollHeight > R.clientHeight + 1; }
+    for (var k = 1; k <= 4 && over(); k++) { app.className += ' fit' + k; }
+  }
+  window.addEventListener('resize', function () { setTimeout(fitScreen, 200); });
+  setInterval(fitScreen, 60000);
   /* temperatura grande con un decimal: «24,3°» (el decimal algo más pequeño) */
   function tempHtml(v) {
     var r = Math.round(v * 10) / 10, neg = r < 0, a = Math.abs(r), ent = Math.floor(a), dec = Math.round((a - ent) * 10);
