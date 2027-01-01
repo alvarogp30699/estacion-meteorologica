@@ -2690,8 +2690,9 @@
     if (o && sb) {
       var tsb = obsEnd(o), msb = Math.round((Date.now() - tsb.getTime()) / 60000);
       el.className = 'tsrc' + (!nc && msb > 60 ? ' old' : '');
-      el.textContent = (nc ? 'Salou ≈ ' + hhmm(nc.t) + ' IA' : 'Salou ' + hhmm(tsb) + (msb > 60 ? ' (hace ' + msb + ' min)' : '')) + ' · Tarragona ' + T1(sb.xe) + '° · Cambrils ' + T1(sb.u6) + '°';
-      el.title = 'Media de Tarragona y Cambrils (Salou está entre las dos, en la costa)';
+      /* corto para que quepa siempre en una línea; el detalle completo en la ayuda */
+      el.textContent = (nc ? 'Salou ≈ ' + hhmm(nc.t) + ' IA' : 'Salou ' + hhmm(tsb)) + ' · Tgn ' + T1(sb.xe) + '° · Cambrils ' + T1(sb.u6) + '°';
+      el.title = 'Media de Tarragona y Cambrils (Salou está entre las dos, en la costa)' + (!nc && msb > 60 ? ' · medido hace ' + msb + ' min' : '');
       return;
     }
     if (o && nc) {
