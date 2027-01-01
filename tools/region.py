@@ -94,7 +94,7 @@ def guardar_por_mes(carpeta, datos, solo_meses=None):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.date()
 est = cargar(os.path.join(D, "estado.json"), {})
-if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("vars_v") == 2 and est.get("gust_v") == 1 and est.get("feat_v") == 3:
+if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("vars_v") == 2 and est.get("gust_v") == 1 and est.get("feat_v") == 4:
     print("IA provincial: ya hecha hoy")
     sys.exit(0)
 
@@ -228,7 +228,7 @@ hechos, meses_tocados, fallos = 0, set(), 0
 # ese tiempo se dedica a descargar más lotes
 try:
     _pr = json.load(open(OUT, encoding="utf-8"))
-    entrenada_hoy = _pr.get("trainedOn") == hoy.isoformat() and bool(_pr.get("metrics")) and bool(_pr.get("days")) and est.get("gust_v") == 1 and est.get("feat_v") == 3
+    entrenada_hoy = _pr.get("trainedOn") == hoy.isoformat() and bool(_pr.get("metrics")) and bool(_pr.get("days")) and est.get("gust_v") == 1 and est.get("feat_v") == 4
 except Exception:
     entrenada_hoy = False
 saltar = entrenada_hoy and len(cola) > 3
@@ -436,7 +436,7 @@ if modelos_ok:  # la previsión de los próximos días se hace siempre (son poca
     est["completo"] = not cola
     est["dia"] = hoy.isoformat()
     est["gust_v"] = 1
-    est["feat_v"] = 3
+    est["feat_v"] = 4
 guardar(os.path.join(D, "estado.json"), est)
 if res["metrics"] or not os.path.exists(OUT):
     guardar(OUT, res)

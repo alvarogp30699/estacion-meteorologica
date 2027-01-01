@@ -48,7 +48,7 @@ def cargar(p, d):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.astimezone(TZ).date()
 prev = cargar(OUT, {})
-if prev.get("trainedOn") == hoy.isoformat() and prev.get("days") and prev.get("sin") == 1:
+if prev.get("trainedOn") == hoy.isoformat() and prev.get("days") and prev.get("sin") == 2:
     print("IA por plazos: ya hecha hoy")
     sys.exit(0)
 
@@ -120,7 +120,7 @@ def rasgos(vals, d_, k):
 
 
 res = {"updated": ahora.isoformat(timespec="seconds"), "trainedOn": hoy.isoformat(), "station": "Salou (media de Tarragona y Cambrils)",
-       "metrics": {}, "days": {}, "trend": [], "sin": 1}
+       "metrics": {}, "days": {}, "trend": [], "sin": 2}
 corte = (hoy - timedelta(days=PRUEBA)).isoformat()
 fns = {}
 for k in PLAZOS:

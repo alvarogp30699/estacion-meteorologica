@@ -60,7 +60,7 @@ def por_dia(carpeta):
 ahora = datetime.now(timezone.utc)
 hoy = ahora.date()
 est = cargar(os.path.join(D, "estado.json"), {})
-if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("sin") == 1:
+if est.get("dia") == hoy.isoformat() and est.get("completo") and est.get("sin") == 2:
     print("IA por horas de la provincia: ya hecha hoy")
     sys.exit(0)
 ests = cargar(os.path.join("datos", CONF[2], "estaciones.json"), [])
@@ -239,7 +239,7 @@ sk = sklearn()
 modelos = {}
 NOMQ = {"t": "temperatura", "w": "viento", "g": "rachas"}
 prev_res = cargar(OUT, {})
-saltar = prev_res.get("trainedOn") == hoy.isoformat() and prev_res.get("stations") and max(len(falta_o), len(falta_p)) > 3 and est.get("sin") == 1
+saltar = prev_res.get("trainedOn") == hoy.isoformat() and prev_res.get("stations") and max(len(falta_o), len(falta_p)) > 3 and est.get("sin") == 2
 if saltar:
     prev_res["pending_days"] = max(len(falta_o), len(falta_p))
     guardar(OUT, prev_res)
@@ -325,7 +325,7 @@ if any(modelos.values()):
     if res["stations"]:
         est["dia"] = hoy.isoformat()
         est["completo"] = not falta_o and not falta_p
-        est["sin"] = 1
+        est["sin"] = 2
     else:
         # sin previsión (Open-Meteo no responde): se mantiene la anterior y se reintenta en la próxima vuelta
         res["stations"], res["start"] = prev_res.get("stations", {}), prev_res.get("start")
