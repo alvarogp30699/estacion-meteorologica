@@ -909,7 +909,7 @@ ul.cur-l li.dim { color: #8494AF; font-size: 13px; list-style: none; }
 /* capa de tormentas y nieve */
 .tsm, .snm { position: absolute; -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); white-space: nowrap; font-size: 12px; font-weight: 600;
   padding: 2px 7px; border-radius: 10px; border: 1px solid rgba(0,0,0,0.35); box-shadow: 0 1px 4px rgba(0,0,0,0.5); }
-.tsm { background: rgba(40,52,76,0.9); color: #C9D6EA; }
+.tsm { background: rgba(40,52,76,0.9); color: #C9D6EA; -webkit-transform: translate(-50%, 60%); transform: translate(-50%, 60%); }
 .tsm.ts1 { background: #F4D35E; color: #1A1400; }
 .tsm.ts2 { background: #F29E4C; color: #1A0E00; }
 .tsm.ts3 { background: #E5484D; color: #fff; }

@@ -2733,7 +2733,7 @@
           for (var k in R.prob[ap.id]) { var tk = new Date(k).getTime(); if (tk >= Date.now() - 1800000 && tk <= lim && R.prob[ap.id][k] > pm) { pm = R.prob[ap.id][k]; tm = tk; } }
           if (pm >= 0.3) { html = '🌫️ ' + Math.round(pm * 100) + ' % a las ' + pad(new Date(tm).getHours()) + ' h'; cls = 'prob'; }
         }
-        if (!html) { html = ap.name + ' ' + (nw2 ? visTxt(nw2.km) : '—'); cls = ''; }
+        if (!html) { return; }  /* visibilidad normal: no se pinta, así no tapa estaciones ni otras capas */
         var mk = L.marker([ap.lat, ap.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="fogm ' + cls + '">' + html + '</div>' }), keyboard: false, zIndexOffset: 600 });
         mk.bindPopup('<b>Aeropuerto de ' + ap.name + '</b><br>' + (nw2 ? 'Visibilidad ahora: ' + visTxt(nw2.km) + (nw2.wx ? ' · ' + esc(nw2.wx) : '') + '<br><span style="opacity:.7">METAR ' + hhmm(new Date(nw2.t)) + '</span>' : 'Sin METAR reciente'));
         fogLayer.addLayer(mk);
@@ -2775,7 +2775,7 @@
         }
         if (nw && nw.ts && freshIso(nw.t, 90)) { html = '⛈ ' + ap.name + ' · tormenta ahora'; cls = 'ts3'; hay = true; }
         else if (pm >= 0.05) { html = '⛈ ' + Math.round(pm * 100) + ' % a las ' + pad(new Date(tm).getHours()) + ' h'; cls = pm >= 0.4 ? 'ts3' : (pm >= 0.15 ? 'ts2' : 'ts1'); hay = true; }
-        else { html = ap.name + ' ' + (T.use ? Math.round(pm * 100) + ' %' : '—'); }
+        else { return; }  /* sin riesgo: no se pinta (lo dice la leyenda), así no se amontona con las demás capas */
         var mk = L.marker([ap.lat, ap.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="tsm ' + cls + '">' + html + '</div>' }), keyboard: false, zIndexOffset: 650 });
         mk.bindPopup('<b>Aeropuerto de ' + ap.name + '</b><br>' + (T.use ? 'Máxima probabilidad de tormenta en 24 h: ' + Math.round(pm * 100) + ' %' + (tm ? ' (a las ' + pad(new Date(tm).getHours()) + ' h)' : '') : 'La IA de tormentas aún está aprendiendo') +
           (nw ? '<br><span style="opacity:.7">METAR ' + hhmm(new Date(nw.t)) + (nw.wx && nw.wx !== '-' ? ' · ' + esc(nw.wx) : '') + '</span>' : ''));
