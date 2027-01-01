@@ -378,7 +378,7 @@
     getJSON('region_lluvia_cat.json?t=' + Math.floor(Date.now() / 3600000), function (r) { REGION_L_CAT = r; }, function () { REGION_L_CAT = null; });
     getJSON('noche.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE = r; }, function () { NOCHE = null; });
     getJSON('noche_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NOCHE_R = r; }, function () { NOCHE_R = null; });
-    getJSON('niebla_region.json?t=' + Math.floor(Date.now() / 3600000), function (r) { NIEBLA_R = r; }, function () { NIEBLA_R = null; });
+    getJSON('niebla_region.json?t=' + Math.floor(Date.now() / 900000), function (r) { NIEBLA_R = r; if (fogOn) { drawFog(); } }, function () { NIEBLA_R = null; });
     getJSON('duelo.json?t=' + Math.floor(Date.now() / 3600000), function (r) { DUELO = r; }, function () { DUELO = null; });
     getJSON('region_h_cat.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H_CAT; REGION_H_CAT = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H_CAT = null; });
     getJSON('region_h.json?t=' + Math.floor(Date.now() / 1800000), function (r) { var was = !!REGION_H; REGION_H = r; if (W && !isHome && !was) { renderWeather(W); } }, function () { REGION_H = null; });
@@ -2604,6 +2604,78 @@
     tgridLayer = L.imageOverlay(cv2.toDataURL(), [[TG_B.s, TG_B.w], [TG_B.n, TG_B.e]], { opacity: 0.5, interactive: false }).addTo(map);
     if (stnLayer && stnLayer.eachLayer) { stnLayer.eachLayer(function (m) { if (m.setZIndexOffset) { m.setZIndexOffset(800); } }); }
   }
+  /* ---------- Capa de niebla: medida en los aeropuertos, prevista por la IA y satélite de niebla de noche ---------- */
+  var fogOn = false, fogLayer = null, fogGridLayer = null, fogSatLayer = null;
+  function fogDark() {
+    var dl = W && W.daily, n = now();
+    return !dl || !dl.sunrise ? (n.getHours() < 8 || n.getHours() >= 18) : (n < parseLocal(dl.sunrise[0]) || n >= parseLocal(dl.sunset[0]));
+  }
+  function drawFog() {
+    if (!map) { return; }
+    var b = $('fog-btn'); if (b) { b.className = fogOn ? 'on' : ''; }
+    if (fogLayer) { map.removeLayer(fogLayer); fogLayer = null; }
+    if (fogGridLayer) { map.removeLayer(fogGridLayer); fogGridLayer = null; }
+    if (fogSatLayer) { map.removeLayer(fogSatLayer); fogSatLayer = null; }
+    var lg = $('fog-legend');
+    if (!fogOn) { if (lg) { lg.className = ''; } return; }
+    var R = NIEBLA_R || {}, txt = [];
+    /* 1) rejilla de niebla probable (IA), la hora de la rejilla más cercana a ahora */
+    var G = R.use && R.grid;
+    if (G && G.times && G.times.length) {
+      var ti = 0, bd = 1e15, nw = Date.now();
+      for (var t = 0; t < G.times.length; t++) { var df = Math.abs(new Date(G.times[t]).getTime() - nw); if (df < bd) { bd = df; ti = t; } }
+      var pv = G.p[ti], cv = document.createElement('canvas'); cv.width = G.nx; cv.height = G.ny;
+      var cx = cv.getContext('2d'), im = cx.createImageData(G.nx, G.ny), alguno = false;
+      for (var i = 0; i < G.ny; i++) { for (var j = 0; j < G.nx; j++) {
+        var v = pv[i * G.nx + j], q = ((G.ny - 1 - i) * G.nx + j) * 4;
+        if (v == null || v < 20) { continue; }
+        im.data[q] = 225; im.data[q + 1] = 230; im.data[q + 2] = 240; im.data[q + 3] = Math.min(230, Math.round(v * 2.3)); alguno = true;
+      } }
+      cx.putImageData(im, 0, 0);
+      var hh = new Date(G.times[ti]);
+      fogGridLayer = L.imageOverlay(cv.toDataURL(), [[G.lat0 - G.d / 2, G.lon0 - G.d / 2], [G.lat0 + (G.ny - 0.5) * G.d, G.lon0 + (G.nx - 0.5) * G.d]], { opacity: 0.85, interactive: false, className: 'fog-grid' }).addTo(map);
+      var el = fogGridLayer.getElement(); if (el) { el.style.imageRendering = 'auto'; el.style.filter = 'blur(6px)'; }
+      txt.push(alguno ? 'Gris: niebla probable a las ' + pad(hh.getHours()) + ' h (IA)' : 'Sin niebla prevista a las ' + pad(hh.getHours()) + ' h');
+    }
+    /* 2) aeropuertos: medido ahora y lo que prevé la IA las próximas 12 h */
+    fogLayer = L.layerGroup();
+    var A = R.airports || [];
+    for (var a = 0; a < A.length; a++) {
+      (function (ap) {
+        var nw2 = R.now && R.now[ap.id], html = null, cls = '';
+        if (nw2 && (nw2.fog || nw2.mist) && freshIso(nw2.t, 90)) { html = '🌫️ ' + visTxt(nw2.km) + (nw2.fog ? ' · niebla' : ' · neblina'); cls = 'fog'; }
+        else if (R.use && R.prob && R.prob[ap.id]) {
+          var pm = 0, tm = null, lim = Date.now() + 12 * 3600000;
+          for (var k in R.prob[ap.id]) { var tk = new Date(k).getTime(); if (tk >= Date.now() - 1800000 && tk <= lim && R.prob[ap.id][k] > pm) { pm = R.prob[ap.id][k]; tm = tk; } }
+          if (pm >= 0.3) { html = '🌫️ ' + Math.round(pm * 100) + ' % a las ' + pad(new Date(tm).getHours()) + ' h'; cls = 'prob'; }
+        }
+        if (!html) { html = ap.name + ' ' + (nw2 ? visTxt(nw2.km) : '—'); cls = ''; }
+        var mk = L.marker([ap.lat, ap.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="fogm ' + cls + '">' + html + '</div>' }), keyboard: false, zIndexOffset: 600 });
+        mk.bindPopup('<b>Aeropuerto de ' + ap.name + '</b><br>' + (nw2 ? 'Visibilidad ahora: ' + visTxt(nw2.km) + (nw2.wx ? ' · ' + esc(nw2.wx) : '') + '<br><span style="opacity:.7">METAR ' + hhmm(new Date(nw2.t)) + '</span>' : 'Sin METAR reciente'));
+        fogLayer.addLayer(mk);
+      })(A[a]);
+    }
+    fogLayer.addTo(map);
+    /* 3) de noche: satélite de niebla y nubes bajas (EUMETSAT, «Night Microphysics»); de día se ve en «Nubes» */
+    if (!cfg.demo && fogDark()) {
+      var bnd = map.getBounds().pad(0.25), sz = map.getSize(), sw = L.CRS.EPSG3857.project(bnd.getSouthWest()), ne = L.CRS.EPSG3857.project(bnd.getNorthEast());
+      var url = 'https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_fog&styles=&crs=EPSG:3857&bbox=' +
+        [sw.x, sw.y, ne.x, ne.y].map(function (v) { return Math.round(v); }).join(',') + '&width=' + Math.min(1024, Math.round(sz.x * 1.1)) + '&height=' + Math.min(1024, Math.round(sz.y * 1.1)) + '&format=image/jpeg&_t=' + Math.floor(Date.now() / 900000);
+      fogSatLayer = L.imageOverlay(url, bnd, { pane: 'tilePane', opacity: 0.75, interactive: false, attribution: 'Satélite de niebla &copy; EUMETSAT' }).addTo(map);
+      if (fogSatLayer.getElement()) { fogSatLayer.getElement().style.zIndex = 6; }
+      txt.push('Satélite de niebla: blanco/amarillo = niebla o nubes bajas');
+    } else if (!cfg.demo) { txt.push('De día la niebla se ve blanca en «Nubes»'); }
+    if (lg) { lg.innerHTML = txt.join('<br>'); lg.className = txt.length ? 'on' : ''; }
+  }
+  function initFog() {
+    var b = $('fog-btn');
+    if (!b) { return; }
+    try { fogOn = localStorage.getItem('estacion-niebla') === '1'; } catch (e) { fogOn = false; }
+    b.onclick = function (ev) { if (ev && ev.stopPropagation) { ev.stopPropagation(); } fogOn = !fogOn; try { localStorage.setItem('estacion-niebla', fogOn ? '1' : '0'); } catch (e) { /* nada */ } drawFog(); };
+    if (map) { map.on('moveend', function () { if (fogOn && !programmatic) { drawFog(); } }); }
+    setInterval(function () { if (fogOn) { drawFog(); } }, 10 * 60000);
+    drawFog();
+  }
   function initStations() {
     var b = $('stn-btn');
     if (!b) { return; }
@@ -3687,6 +3759,7 @@
     m.getElement().querySelector('.name').textContent = cfg.name;
     try { initStations(); } catch (e) { /* nada */ }
     try { drawBuoys(); } catch (eB) { /* nada */ }
+    try { initFog(); } catch (eFg) { /* nada */ }
   }
 
   /* ---- Pantalla pequeña o en vertical: diseño de una columna (lo decide el CSS; aquí se ajusta el mapa) ---- */

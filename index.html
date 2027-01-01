@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-title" content="Tiempo">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0B1220">
-<meta name="app-version" content="20270101085211">
+<meta name="app-version" content="20270101094748">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="leaflet/leaflet.css">
-<link rel="stylesheet" href="style.css?v=20270101085211">
+<link rel="stylesheet" href="style.css?v=20270101094748">
 </head>
 <body>
 <div id="app">
@@ -73,8 +73,9 @@
       <div id="recbanner"></div>
 
       <div id="radar">
+        <div id="fog-legend"></div>
         <div id="map"></div>
-        <div id="chip-l" class="chip"><span class="dot"></span><span class="rl">Radar de lluvia</span><button type="button" id="sat-btn" aria-label="Mostrar nubes del satélite">☁ Nubes</button><button type="button" id="wind-btn" aria-label="Mostrar el viento animado">Viento</button><button type="button" id="stn-btn" aria-label="Mostrar las estaciones de alrededor" style="display:none">Estaciones</button></div>
+        <div id="chip-l" class="chip"><span class="dot"></span><span class="rl">Radar de lluvia</span><button type="button" id="sat-btn" aria-label="Mostrar nubes del satélite">☁ Nubes</button><button type="button" id="wind-btn" aria-label="Mostrar el viento animado">Viento</button><button type="button" id="stn-btn" aria-label="Mostrar las estaciones de alrededor" style="display:none">Estaciones</button><button type="button" id="fog-btn" aria-label="Mostrar dónde hay niebla">Niebla</button></div>
         <div id="chip-storm" class="chip storm"></div>
         <div id="chip-lt" class="chip lt"></div>
         <div id="fullinfo" class="chip"></div>
@@ -114,8 +115,8 @@
 
 <div id="dim"></div>
 
-<script src="config.js?v=20270101085211"></script>
+<script src="config.js?v=20270101094748"></script>
 <script src="leaflet/leaflet.js"></script>
-<script src="app.js?v=20270101085211"></script>
+<script src="app.js?v=20270101094748"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@ aeropuerto a menos de 25 km y si acierta más que la visibilidad del modelo.
 - Medido: METAR de un año (archivo de la Universidad de Iowa), niebla = menos de 1 km o «FG».
 - Previsto: archivo histórico de previsiones (visibilidad, humedad, rocío, viento, nubes bajas).
 """
-import csv, io, json, math, os, sys, time, urllib.parse, urllib.request
+import csv, io, json, math, os, re, sys, time, urllib.parse, urllib.request
 from datetime import datetime, date, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -49,8 +49,39 @@ def guardar(p, o):
 ahora = datetime.now(timezone.utc)
 est = cargar(os.path.join(D, "estado.json"), {})
 prev = cargar(OUT, {})
+
+
+def metar_ahora():
+    """visibilidad medida ahora en cada aeropuerto (último METAR)"""
+    out = {}
+    try:
+        d = json.loads(leer("https://aviationweather.gov/api/data/metar?ids=" + ",".join(a[0] for a in AER) + "&format=json&hours=2"))
+    except Exception as e:
+        print("METAR actual falló:", e); return out
+    for m in sorted(d, key=lambda x: x.get("reportTime", "")):
+        raw = m.get("rawOb") or ""; icao = m.get("icaoId")
+        if "CAVOK" in raw:
+            v = 10.0
+        else:
+            g = re.search(r"\s(\d{4})(?:NDV)?\s", raw.split(" RMK")[0])
+            if g:
+                v = 10.0 if g.group(1) == "9999" else int(g.group(1)) / 1000.0
+            else:
+                try:
+                    v = min(10.0, float(str(m.get("visib", "")).replace("+", "")) * 1.609)
+                except ValueError:
+                    continue
+        wx = m.get("wxString") or ""
+        out[icao] = {"t": m.get("reportTime", "")[:16] + "Z", "km": round(v, 2), "wx": wx, "fog": v < 1 or "FG" in wx, "mist": v < 5 or "BR" in wx}
+    return out
+
+
+AHORA = metar_ahora()
 if prev.get("trainedOn") == ahora.date().isoformat() and prev.get("prob") and (ahora - datetime.fromisoformat(prev["updated"])).total_seconds() < 6 * 3600:
-    print("IA de niebla de los aeropuertos: ya hecha hace poco"); sys.exit(0)
+    prev["now"] = AHORA or prev.get("now", {})
+    guardar(OUT, prev)
+    print("IA de niebla de los aeropuertos: hecha hace poco; solo se actualiza lo medido ahora:", {k: v["km"] for k, v in AHORA.items()})
+    sys.exit(0)
 
 filas = []
 for icao, nom, lat, lon, alt, costa in AER:
@@ -102,6 +133,16 @@ for icao, nom, lat, lon, alt, costa in AER:
     print("Niebla %s (%s): %d horas con medido y previsto, %d con niebla" % (nom, icao, sum(1 for k in P if k in M), casos))
 
 
+COSTA = [(40.52, 0.51), (40.56, 0.66), (40.62, 0.75), (40.70, 0.87), (40.79, 0.75), (40.86, 0.80), (40.93, 0.88),
+         (41.00, 0.97), (41.05, 1.05), (41.07, 1.14), (41.08, 1.22), (41.11, 1.26), (41.12, 1.35), (41.15, 1.45),
+         (41.18, 1.55), (41.20, 1.65), (41.23, 1.80), (41.27, 2.00), (41.38, 2.19), (41.45, 2.25), (41.54, 2.45), (41.65, 2.75),
+         (41.67, 2.80), (41.72, 2.93), (41.85, 3.13), (42.12, 3.13), (42.26, 3.18), (42.29, 3.28), (42.43, 3.16)]
+
+
+def costa_km(lat, lon):
+    return min(math.hypot((lat - a) * 111.0, (lon - b) * 111.0 * math.cos(math.radians(lat))) for a, b in COSTA)
+
+
 def rasgos(vals, t, lat, lon, alt, costa):
     vis, hr, td, tt, w, cl = vals
     hora = 2 * math.pi * t.hour / 24; doy = 2 * math.pi * t.timetuple().tm_yday / 365.25
@@ -109,7 +150,7 @@ def rasgos(vals, t, lat, lon, alt, costa):
 
 
 filas = sorted((k, rasgos(*x), y, x) for k, _, y, x in filas)
-res = {"updated": ahora.isoformat(timespec="seconds"), "trainedOn": ahora.date().isoformat(),
+res = {"updated": ahora.isoformat(timespec="seconds"), "trainedOn": ahora.date().isoformat(), "now": AHORA,
        "airports": [{"id": a[0], "name": a[1], "lat": a[2], "lon": a[3]} for a in AER], "hours": len(filas), "fog_hours": sum(f[2] for f in filas)}
 if len(filas) > 2000 and res["fog_hours"] >= 30:
     corte = (ahora - timedelta(days=30)).strftime("%Y-%m-%dT%H")
@@ -141,6 +182,36 @@ if len(filas) > 2000 and res["fog_hours"] >= 30:
                     continue
                 pr[t[:13] + ":00Z"] = round(fn(rasgos(vals, tt, lat, lon, alt, costa)), 3)
             res["prob"][icao] = pr
+        # rejilla de niebla probable sobre Cataluña (cada 0,15°, cada 3 h las próximas 24 h), solo en tierra
+        try:
+            la0, lo0, dd_, ny, nx = 40.5, 0.15, 0.15, 14, 20
+            pts = [(la0 + i * dd_, lo0 + j * dd_) for i in range(ny) for j in range(nx)]
+            alts = []
+            for k0 in range(0, len(pts), 100):
+                q = urllib.parse.urlencode({"latitude": ",".join("%.3f" % p[0] for p in pts[k0:k0 + 100]), "longitude": ",".join("%.3f" % p[1] for p in pts[k0:k0 + 100])})
+                alts += json.loads(leer("https://api.open-meteo.com/v1/elevation?" + q))["elevation"]
+            tierra = [k for k, a in enumerate(alts) if a is not None and a > 0]
+            horas = [ahora.replace(minute=0, second=0, microsecond=0) + timedelta(hours=h) for h in range(0, 25, 3)]
+            P_ = [[None] * len(pts) for _ in horas]
+            for k0 in range(0, len(tierra), 100):
+                ks = tierra[k0:k0 + 100]
+                q = {"latitude": ",".join("%.3f" % pts[k][0] for k in ks), "longitude": ",".join("%.3f" % pts[k][1] for k in ks),
+                     "hourly": ",".join(CAMPOS), "timezone": "UTC", "forecast_days": 2}
+                rr = json.loads(leer("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q)))
+                for k, loc in zip(ks, rr if isinstance(rr, list) else [rr]):
+                    hh = loc["hourly"]
+                    for ti, tt in enumerate(horas):
+                        key = tt.strftime("%Y-%m-%dT%H:00")
+                        if key in hh["time"]:
+                            n_ = hh["time"].index(key)
+                            vals = [hh[c][n_] for c in CAMPOS]
+                            if None not in vals:
+                                P_[ti][k] = int(round(100 * fn(rasgos(vals, tt, pts[k][0], pts[k][1], alts[k], costa_km(*pts[k])))))
+                time.sleep(1)
+            res["grid"] = {"lat0": la0, "lon0": lo0, "d": dd_, "ny": ny, "nx": nx, "times": [t.strftime("%Y-%m-%dT%H:00Z") for t in horas], "p": P_}
+            print("Rejilla de niebla: %d puntos de tierra × %d horas" % (len(tierra), len(horas)))
+        except Exception as e:
+            print("Rejilla de niebla: falló", e)
 else:
     print("IA de niebla de los aeropuertos: aprendiendo (%d horas, %d con niebla)" % (len(filas), res["fog_hours"]))
 guardar(OUT, res)
