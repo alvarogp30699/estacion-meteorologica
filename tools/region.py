@@ -364,6 +364,10 @@ if n_dias >= 120:
         res["metrics"][que] = {"best": NOMBRE[mejor], "mae_best": round(base, 2), "mae_ia": round(e_ia, 2), "method": metodo,
                                "unseen_mae_best": None if base2 is None else round(base2, 2), "unseen_mae_ia": None if e_new is None else round(e_new, 2),
                                "stations_better": mejora, "stations": len(por_est), "test_days": 60, "use": e_ia < base}
+        # margen de 8 de cada 10 veces: la forma de los errores de la prueba, escalada al error medio honesto
+        ab_ = sorted(abs(fn(f[1]) - f[2]) for f in pru); m_ab = sum(ab_) / len(ab_)
+        if m_ab > 0:
+            res["metrics"][que]["p80"] = round(e_ia * ab_[int(0.8 * (len(ab_) - 1))] / m_ab, 2)
         modelos_ok[que] = (fn, e_ia < base)
         for sid, s in por_est.items():
             pe = next((x for x in res["stations"] if x["id"] == sid), None)

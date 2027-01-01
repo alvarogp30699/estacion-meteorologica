@@ -414,6 +414,13 @@
     var mx = null, mn = null, pd = isHome && PLAZOS && PLAZOS.days ? PLAZOS.days[key] : null;
     if (pd && pd.mmax != null) { mx = pd.mmax; }
     if (pd && pd.mmin != null) { mn = pd.mmin; }
+    /* fuera de casa: margen medido (8 de cada 10 veces) de la IA de la provincia o de Cataluña */
+    if (!isHome && (mx == null || mn == null)) {
+      var RZ = REGION_ON && REGION_ON.label === 'IA provincial' ? [REGION_P, REGION] : [REGION_P_CAT, REGION_CAT];
+      var mz = j >= 2 ? (RZ[0] && RZ[0].metrics && RZ[0].metrics[String(Math.min(7, j))]) : (RZ[1] && RZ[1].metrics);
+      if (mz && mz.max && mz.max.p80 != null && mx == null) { mx = mz.max.p80; }
+      if (mz && mz.min && mz.min.p80 != null && mn == null) { mn = mz.min.p80; }
+    }
     var base = null;
     if (j >= 2) { base = plazoErr(j); } else if (isHome && MOS && MOS.metrics && MOS.metrics.max) { base = (MOS.metrics.max.mae_mos + MOS.metrics.min.mae_mos) / 2; } else if (REGION && REGION.metrics && REGION.metrics.max) { base = (REGION.metrics.max.mae_ia + REGION.metrics.min.mae_ia) / 2; }
     if (base != null) { if (mx == null) { mx = 1.6 * base; } if (mn == null) { mn = 1.6 * base; } }

@@ -164,7 +164,10 @@ if sk and len(cola) <= 3:
                 print("Plazo %d %s: pocos datos (%d/%d)" % (k, q, len(ent), len(pru))); continue
             mk = lambda: sk.HistGradientBoostingRegressor(max_iter=250, learning_rate=0.06, max_leaf_nodes=31, min_samples_leaf=40, l2_regularization=1.0)
             m = mk(); m.fit([x[2] for x in ent], [x[3] for x in ent], sample_weight=pesos(ent))
-            e_ia = float(mae([float(v) for v in m.predict([x[2] for x in pru])], [x[3] for x in pru]))
+            pp_ = [float(v) for v in m.predict([x[2] for x in pru])]
+            e_ia = float(mae(pp_, [x[3] for x in pru]))
+            ab_ = sorted(abs(a_ - x[3]) for a_, x in zip(pp_, pru))
+            p80 = ab_[int(0.8 * (len(ab_) - 1))]  # margen en el que cae 8 de cada 10 veces
             e_mod = float(mae([x[4] for x in pru], [x[3] for x in pru]))
             ent2 = [x for x in ent if x[1] not in ocultas]; pru2 = [x for x in pru if x[1] in ocultas]
             e_new = b_new = None
@@ -175,7 +178,7 @@ if sk and len(cola) <= 3:
             usa = e_ia < e_mod
             mf = mk(); mf.fit([x[2] for x in L], [x[3] for x in L], sample_weight=pesos(L))
             modelos[(k, q)] = mf if usa else None
-            res["metrics"].setdefault(str(k), {})[q] = {"mae_model": round(e_mod, 2), "mae_ia": round(e_ia, 2), "use": usa,
+            res["metrics"].setdefault(str(k), {})[q] = {"mae_model": round(e_mod, 2), "mae_ia": round(e_ia, 2), "use": usa, "p80": round(p80, 2),
                                                          "unseen_mae_model": None if b_new is None else round(b_new, 2),
                                                          "unseen_mae_ia": None if e_new is None else round(e_new, 2)}
             print("Plazo %d días %s: media de modelos ±%.2f → IA ±%.2f · sitios no vistos %s → %s" % (
