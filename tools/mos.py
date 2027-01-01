@@ -237,15 +237,18 @@ def logistica(X, y, iters=600, lr=0.3, l2=0.01):
     return lambda x: 1 / (1 + math.exp(-max(-30, min(30, b + sum(w[j] * (x[j] - mu[j]) / sd[j] for j in range(k))))))
 
 
-def ajustar(X, y):
-    """Ridge con variables tipificadas; devuelve una función de predicción."""
+def ajustar(X, y, pw=None):
+    """Ridge con variables tipificadas (y pesos por fila, opcionales); devuelve una función de predicción."""
     n, k = len(X), len(X[0])
+    pw = pw or [1.0] * n
+    sw = sum(pw)
     mu = [sum(r[j] for r in X) / n for j in range(k)]
     sd = [max(1e-6, math.sqrt(sum((r[j] - mu[j]) ** 2 for r in X) / n)) for j in range(k)]
     Z = [[(r[j] - mu[j]) / sd[j] for j in range(k)] for r in X]
-    ym = sum(y) / n
-    A = [[sum(Z[i][a] * Z[i][b] for i in range(n)) + (LAMBDA if a == b else 0) for b in range(k)] for a in range(k)]
-    v = [sum(Z[i][a] * (y[i] - ym) for i in range(n)) for a in range(k)]
+    ym = sum(p * v for p, v in zip(pw, y)) / sw
+    esc = n / sw
+    A = [[esc * sum(pw[i] * Z[i][a] * Z[i][b] for i in range(n)) + (LAMBDA if a == b else 0) for b in range(k)] for a in range(k)]
+    v = [esc * sum(pw[i] * Z[i][a] * (y[i] - ym) for i in range(n)) for a in range(k)]
     # eliminación de Gauss
     for c in range(k):
         p = max(range(c, k), key=lambda r: abs(A[r][c]))
@@ -293,13 +296,30 @@ def sklearn():
     return _SK or None
 
 
+VIDA_MEDIA = 365.0  # días: lo de hace un año pesa la mitad que lo de ayer (los modelos cambian de versión)
+
+
+def pesos(filas):
+    """peso de cada fila según su antigüedad (la clave de la fila empieza por la fecha)."""
+    hoy_ = date.today()
+    out = []
+    for r in filas:
+        try:
+            edad = (hoy_ - date.fromisoformat(str(r[0])[:10])).days
+            out.append(0.5 ** (max(0, edad) / VIDA_MEDIA))
+        except Exception:
+            out.append(1.0)
+    return out
+
+
 def elegir(ent, pru, todas, clf=False):
     """Prueba regresión, árboles de decisión (gradient boosting) y la media de los dos; devuelve
-    (predicción con todos los datos, método, error en la prueba)."""
+    (predicción con todos los datos, método, error en la prueba). Los días recientes pesan más."""
     Xe, ye = [r[1] for r in ent], [r[2] for r in ent]
+    we, wt = pesos(ent), pesos(todas)
     Xp, yp = [r[1] for r in pru], [r[2] for r in pru]
     err = (lambda pr: float(sum((float(a) - b) ** 2 for a, b in zip(pr, yp)) / len(yp))) if clf else (lambda pr: float(mae([float(v) for v in pr], yp)))
-    lin = (logistica if clf else ajustar)(Xe, ye)
+    lin = logistica(Xe, ye) if clf else ajustar(Xe, ye, we)
     p_lin = [lin(x) for x in Xp]
     cand = {"regresión": err(p_lin)}
     sk = sklearn()
@@ -308,10 +328,10 @@ def elegir(ent, pru, todas, clf=False):
         try:
             if clf:
                 m = sk.HistGradientBoostingClassifier(max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=20, l2_regularization=1.0)
-                m.fit(Xe, ye); p_arb = list(m.predict_proba(Xp)[:, 1]) if len(set(ye)) > 1 else None
+                m.fit(Xe, ye, sample_weight=we); p_arb = list(m.predict_proba(Xp)[:, 1]) if len(set(ye)) > 1 else None
             else:
                 m = sk.HistGradientBoostingRegressor(max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=20, l2_regularization=1.0)
-                m.fit(Xe, ye); p_arb = list(m.predict(Xp))
+                m.fit(Xe, ye, sample_weight=we); p_arb = list(m.predict(Xp))
         except Exception as e:
             print("Árboles fallaron:", e)
         if p_arb is not None:
@@ -319,12 +339,12 @@ def elegir(ent, pru, todas, clf=False):
             cand["media"] = err([(a + b) / 2 for a, b in zip(p_lin, p_arb)])
     metodo = min(cand, key=cand.get)
     X, y = [r[1] for r in todas], [r[2] for r in todas]
-    f_lin = (logistica if clf else ajustar)(X, y) if metodo != "árboles" else None
+    f_lin = (logistica(X, y) if clf else ajustar(X, y, wt)) if metodo != "árboles" else None
     f_arb = None
     if metodo != "regresión":
         m = (sk.HistGradientBoostingClassifier if clf else sk.HistGradientBoostingRegressor)(
             max_iter=250, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=20, l2_regularization=1.0)
-        m.fit(X, y)
+        m.fit(X, y, sample_weight=wt)
         f_arb = (lambda x: float(m.predict_proba([x])[0][1])) if clf else (lambda x: float(m.predict([x])[0]))
     if metodo == "regresión":
         f = f_lin

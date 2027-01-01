@@ -299,7 +299,7 @@
     MOS_ON = false;
     REGION_ON = null; REGION_H_ON = false;
     /* fuera de casa, la IA provincial; en casa también si ha ganado el duelo diario a la de Salou (30 días o más) */
-    if (!isHome || (DUELO && DUELO.usar === 'prov' && REGION)) { try { regionMap(d, raw, out); } catch (eR) { REGION_ON = null; } return out; }
+    if (!isHome) { try { regionMap(d, raw, out); } catch (eR) { REGION_ON = null; } return out; }
     if (!MOS || !MOS.use || !MOS.days || !d.daily) { return out; }
     var by = {};
     for (i = 0; i < MOS.days.length; i++) { by[MOS.days[i].date] = MOS.days[i]; }
@@ -313,6 +313,21 @@
         if (pv.max != null) { b2.max = pv.max; }
         if (pv.min != null) { b2.min = pv.min; }
         b2.date = pd; b2.lead = pv.lead; by[pd] = b2;
+      }
+    }
+    /* en casa: mezcla de la IA de Salou y la provincial, con el peso que da lo que cada una ha acertado
+       últimamente (duelo.json); al principio, casi todo de la de Salou */
+    var wp = DUELO && DUELO.weights ? DUELO.weights.prov || 0 : 0;
+    MIX_ON = false;
+    if (wp > 0 && REGION && d.daily._rawMx) {
+      for (var dm in by) {
+        if (!by.hasOwnProperty(dm) || by[dm].max == null) { continue; }
+        var pdl = provDelta(dm), dix = d.daily.time.indexOf(dm);
+        if (!pdl || dix < 0) { continue; }
+        var bm = {}; for (var kb in by[dm]) { if (by[dm].hasOwnProperty(kb)) { bm[kb] = by[dm][kb]; } }
+        if (pdl.mx != null) { bm.max = Math.round(((1 - wp) * by[dm].max + wp * (d.daily._rawMx[dix] + pdl.mx)) * 10) / 10; }
+        if (pdl.mn != null && by[dm].min != null) { bm.min = Math.round(((1 - wp) * by[dm].min + wp * (d.daily._rawMn[dix] + pdl.mn)) * 10) / 10; }
+        by[dm] = bm; MIX_ON = true;
       }
     }
     var ix = {};
@@ -374,7 +389,25 @@
   }
   /* IA por horas de la provincia de Tarragona (region_h.json): diferencia IA − modelo de las 3 estaciones
      más cercanas (a menos de 25 km; rachas a menos de 15 km), por cercanía. Devuelve f(horaLocal) → diferencia o null */
-  var PLAZOS = null, REGION_P = null, REGION_P_CAT = null;
+  var PLAZOS = null, REGION_P = null, REGION_P_CAT = null, MIX_ON = false;
+  /* corrección provincial (IA − modelo) de un día en casa: 3 estaciones más cercanas; días 2–7 con su plazo */
+  function provDelta(day) {
+    var R = REGION, m = R && R.metrics || {};
+    if (!R || !R.days || !R.stations) { return null; }
+    var cerca = [];
+    for (var i = 0; i < R.stations.length; i++) { var s = R.stations[i], dk = distKm(cfg.lat, cfg.lon, s.lat, s.lon); if (dk <= 25) { cerca.push({ s: s, km: dk }); } }
+    cerca.sort(function (a, b) { return a.km - b.km; }); cerca = cerca.slice(0, 3);
+    var pdd = REGION_P && REGION_P.days && REGION_P.days[day], dd = { max: [0, 0], min: [0, 0] };
+    for (var c = 0; c < cerca.length; c++) {
+      var v = R.days[day] ? R.days[day][cerca[c].s.id] : null, vp = pdd ? pdd[cerca[c].s.id] : null, w = 1 / Math.max(1, cerca[c].km * cerca[c].km);
+      for (var q in dd) {
+        if (!dd.hasOwnProperty(q)) { continue; }
+        if (vp && vp[q]) { dd[q][0] += w * (vp[q][0] - vp[q][1]); dd[q][1] += w; } else if (v && v[q] && m[q] && m[q].use) { dd[q][0] += w * (v[q][0] - v[q][1]); dd[q][1] += w; }
+      }
+    }
+    if (!dd.max[1] && !dd.min[1]) { return null; }
+    return { mx: dd.max[1] ? dd.max[0] / dd.max[1] : null, mn: dd.min[1] ? dd.min[0] / dd.min[1] : null };
+  }
   /* error medio real de la IA (o del mejor modelo si la IA no mejora) a N días vista */
   function plazoErr(lead) {
     var P = isHome ? PLAZOS : (REGION_ON && REGION_ON.label === 'IA de Cataluña' ? REGION_P_CAT : REGION_P);
@@ -4237,7 +4270,7 @@
     }
     if (DUELO && DUELO.stats) {
       var du = DUELO.stats;
-      r += stRow('Duelo en Salou: IA de Salou vs provincial', true, du.n >= (DUELO.need || 30) ? 'manda la ' + (DUELO.usar === 'prov' ? 'provincial' : 'de Salou') : du.n + ' de ' + (DUELO.need || 30) + ' días',
+      r += stRow('Mezcla en Salou: IA de Salou + provincial', true, DUELO.weights ? Math.round(100 * (1 - DUELO.weights.prov)) + ' % Salou · ' + Math.round(100 * DUELO.weights.prov) + ' % provincial (' + du.n + ' días)' : du.n + ' días',
         du.n ? 'máx ±' + fmtNum(du.salou.max, 1) + '° vs ±' + fmtNum(du.prov.max, 1) + '° · mín ±' + fmtNum(du.salou.min, 1) + '° vs ±' + fmtNum(du.prov.min, 1) + '°' : 'empieza hoy');
     }
     [['IA por horas (provincia)', REGION_H], ['IA por horas (Cataluña)', REGION_H_CAT]].forEach(function (par) {

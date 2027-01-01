@@ -85,6 +85,26 @@ for a in err:
 usar = "salou"
 if n >= N_MIN and st["prov"]["max"] <= st["salou"]["max"] and st["prov"]["min"] <= st["salou"]["min"]:
     usar = "prov"
-D.update({"updated": ahora.isoformat(timespec="seconds"), "stats": st, "need": N_MIN, "usar": usar})
+# mezcla en vez de elegir: peso de cada IA según su error reciente (inverso del cuadrado), con cautela al
+# principio (con pocos días el peso de la provincial se acerca a 0; con muchos, a lo que diga su acierto)
+wp = 0.0
+if n >= 5 and st["salou"]["max"] is not None:
+    es = max(0.2, (st["salou"]["max"] + st["salou"]["min"]) / 2)
+    ep = max(0.2, (st["prov"]["max"] + st["prov"]["min"]) / 2)
+    bruto = (1 / ep ** 2) / (1 / es ** 2 + 1 / ep ** 2)
+    wp = round(bruto * n / (n + 14.0), 2)
+# error de la mezcla (con el peso de cada momento) para ver si de verdad mejora
+dia_hoy = D["days"].get(hoy, {})
+if "w_prov" not in dia_hoy:
+    dia_hoy["w_prov"] = wp
+em = []
+for d_, x in D["days"].items():
+    if d_ >= lim and x.get("real") and x.get("salou") and x.get("prov") and "w_prov" in x:
+        for q in ("max", "min"):
+            if None not in (x["real"].get(q), x["salou"].get(q), x["prov"].get(q)):
+                em.append(abs((1 - x["w_prov"]) * x["salou"][q] + x["w_prov"] * x["prov"][q] - x["real"][q]))
+st["mix"] = round(sum(em) / len(em), 2) if em else None
+D.update({"updated": ahora.isoformat(timespec="seconds"), "stats": st, "need": N_MIN, "usar": usar,
+          "weights": {"salou": round(1 - wp, 2), "prov": wp}})
 json.dump(D, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-print("Duelo en Salou (%d días): IA de Salou %s · IA provincial %s → manda %s" % (n, st["salou"], st["prov"], usar))
+print("Mezcla en Salou (%d días): IA de Salou %s · IA provincial %s · mezcla ±%s → peso provincial %.2f" % (n, st["salou"], st["prov"], st["mix"], wp))

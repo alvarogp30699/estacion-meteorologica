@@ -13,7 +13,7 @@ from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mos import MODELOS, mae, sklearn  # noqa: E402
+from mos import MODELOS, mae, sklearn, pesos  # noqa: E402
 import sinoptico  # noqa: E402
 
 TZ = ZoneInfo("Europe/Madrid")
@@ -163,17 +163,17 @@ if sk and len(cola) <= 3:
             if len(ent) < 3000 or len(pru) < 500:
                 print("Plazo %d %s: pocos datos (%d/%d)" % (k, q, len(ent), len(pru))); continue
             mk = lambda: sk.HistGradientBoostingRegressor(max_iter=250, learning_rate=0.06, max_leaf_nodes=31, min_samples_leaf=40, l2_regularization=1.0)
-            m = mk(); m.fit([x[2] for x in ent], [x[3] for x in ent])
+            m = mk(); m.fit([x[2] for x in ent], [x[3] for x in ent], sample_weight=pesos(ent))
             e_ia = float(mae([float(v) for v in m.predict([x[2] for x in pru])], [x[3] for x in pru]))
             e_mod = float(mae([x[4] for x in pru], [x[3] for x in pru]))
             ent2 = [x for x in ent if x[1] not in ocultas]; pru2 = [x for x in pru if x[1] in ocultas]
             e_new = b_new = None
             if len(pru2) >= 100:
-                m2 = mk(); m2.fit([x[2] for x in ent2], [x[3] for x in ent2])
+                m2 = mk(); m2.fit([x[2] for x in ent2], [x[3] for x in ent2], sample_weight=pesos(ent2))
                 e_new = float(mae([float(v) for v in m2.predict([x[2] for x in pru2])], [x[3] for x in pru2]))
                 b_new = float(mae([x[4] for x in pru2], [x[3] for x in pru2]))
             usa = e_ia < e_mod
-            mf = mk(); mf.fit([x[2] for x in L], [x[3] for x in L])
+            mf = mk(); mf.fit([x[2] for x in L], [x[3] for x in L], sample_weight=pesos(L))
             modelos[(k, q)] = mf if usa else None
             res["metrics"].setdefault(str(k), {})[q] = {"mae_model": round(e_mod, 2), "mae_ia": round(e_ia, 2), "use": usa,
                                                          "unseen_mae_model": None if b_new is None else round(b_new, 2),

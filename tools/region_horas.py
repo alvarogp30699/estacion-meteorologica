@@ -14,7 +14,7 @@ import json, math, os, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone, date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mos import MODELOS, NOMBRE, mae, sklearn, sinop  # noqa: E402
+from mos import MODELOS, NOMBRE, mae, sklearn, sinop, pesos  # noqa: E402
 
 # REGION=tarragona (41 estaciones) o REGION=cataluna (toda Cataluña): mismo programa, otra carpeta
 ZONA = os.environ.get("REGION", "tarragona")
@@ -263,17 +263,17 @@ if n_dias >= 30 and sk:
         if len(ent) > 250000:  # Cataluña: se entrena con una muestra para no pasarse de tiempo
             paso = len(ent) // 250000 + 1
             ent = ent[::paso]
-        m = mk(); m.fit([f[1] for f in ent], [f[2] for f in ent])
+        m = mk(); m.fit([f[1] for f in ent], [f[2] for f in ent], sample_weight=pesos(ent))
         e_ia = float(mae([float(v) for v in m.predict([f[1] for f in pru])], [f[2] for f in pru]))
         ent2 = [f for f in ent if f[0][14:] not in ocultas]
         pru2 = [f for f in pru if f[0][14:] in ocultas]
         e_new = b_new = None
         if len(pru2) >= 200:
-            m2 = mk(); m2.fit([f[1] for f in ent2], [f[2] for f in ent2])
+            m2 = mk(); m2.fit([f[1] for f in ent2], [f[2] for f in ent2], sample_weight=pesos(ent2))
             e_new = float(mae([float(v) for v in m2.predict([f[1] for f in pru2])], [f[2] for f in pru2]))
             b_new = mae([f[1][kb] for f in pru2], [f[2] for f in pru2])
         LL = L[::len(L) // 300000 + 1] if len(L) > 300000 else L
-        mf = mk(); mf.fit([f[1] for f in LL], [f[2] for f in LL])
+        mf = mk(); mf.fit([f[1] for f in LL], [f[2] for f in LL], sample_weight=pesos(LL))
         usa = bool(e_ia < base)
         res["metrics"][que] = {"name": NOMQ[que], "best": NOMBRE[mejor], "mae_best": round(base, 2), "mae_ia": round(e_ia, 2),
                                "unseen_mae_best": None if b_new is None else round(b_new, 2), "unseen_mae_ia": None if e_new is None else round(e_new, 2),
