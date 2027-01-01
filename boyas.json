@@ -1,38 +1,38 @@
 {
  "source": "ICATMAR (CC-BY-4.0)",
- "updated": "2027-01-01T07:30:44+00:00",
+ "updated": "2027-01-01T08:31:58+00:00",
  "buoys": [
   {
    "id": "TORT",
    "name": "Cap de Tortosa",
    "lat": 40.7149,
    "lon": 0.9852,
-   "temp": 15.3,
-   "time": "2027-01-01T05:41:00Z",
-   "wave_time": "2027-01-01T05:31:00Z",
-   "wave_h": 0.73,
-   "wave_dir": 310.78,
-   "wave_t": 2.693
+   "temp": 15.2,
+   "time": "2027-01-01T07:41:00Z",
+   "wave_time": "2027-01-01T07:31:00Z",
+   "wave_h": 0.48,
+   "wave_dir": 332.91,
+   "wave_t": 2.525
   },
   {
    "id": "TARR",
    "name": "Tarragona",
    "lat": 41.0763,
    "lon": 1.3469,
-   "temp": 15.1,
-   "time": "2027-01-01T05:41:00Z",
-   "wave_time": "2027-01-01T05:31:00Z",
-   "wave_h": 0.59,
-   "wave_dir": 224.28,
-   "wave_t": 2.479
+   "temp": 15.0,
+   "time": "2027-01-01T07:41:00Z",
+   "wave_time": "2027-01-01T07:31:00Z",
+   "wave_h": 0.7,
+   "wave_dir": 219.56,
+   "wave_t": 2.559
   },
   {
    "id": "SOMO",
    "name": "Somorrostro (Barcelona)",
    "lat": 41.3757,
    "lon": 2.2162,
-   "temp": 9.9,
-   "time": "2027-01-01T07:00:00Z"
+   "temp": 9.6,
+   "time": "2027-01-01T09:00:00Z"
   },
   {
    "id": "TORD",
@@ -40,23 +40,23 @@
    "lat": 41.5997,
    "lon": 2.7698,
    "temp": 14.8,
-   "time": "2027-01-01T05:41:00Z",
-   "wave_time": "2027-01-01T05:31:00Z",
-   "wave_h": 0.78,
-   "wave_dir": 183.94,
-   "wave_t": 3.122
+   "time": "2027-01-01T07:41:00Z",
+   "wave_time": "2027-01-01T07:31:00Z",
+   "wave_h": 0.67,
+   "wave_dir": 184.26,
+   "wave_t": 2.949
   },
   {
    "id": "CDCR",
    "name": "Cap de Creus",
    "lat": 42.3212,
    "lon": 3.3495,
-   "temp": 14.4,
-   "time": "2027-01-01T05:33:00Z",
-   "wave_time": "2027-01-01T05:33:00Z",
-   "wave_h": 0.6,
-   "wave_dir": 351.79,
-   "wave_t": 2.859
+   "temp": 14.5,
+   "time": "2027-01-01T07:33:00Z",
+   "wave_time": "2027-01-01T07:33:00Z",
+   "wave_h": 0.49,
+   "wave_dir": 352.67,
+   "wave_t": 2.597
   }
  ]
 }
