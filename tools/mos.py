@@ -765,7 +765,21 @@ def main():
     except Exception as e:
         print("IA de lluvia falló:", e)
     try:
-        obs_g = {d: v["gust"] for d, v in H["days"].items() if v.get("gust") is not None and (v.get("src") == "aemet" or (v.get("n") or 0) >= 22)}
+        # la racha «de Salou» es la media de las de Tarragona y Cambrils (lo mismo con lo que se verifica);
+        # antes se aprendía con la del aeropuerto de Reus, que es más ventoso, y por eso la IA se pasaba unos 8 km/h
+        obs_g = {}
+        try:
+            DG = json.load(open(os.path.join("datos", "dias_xema.json"), encoding="utf-8"))
+            for d, a_ in (DG.get("XE") or {}).items():
+                b_ = (DG.get("U6") or {}).get(d)
+                if b_ and a_.get("gust") is not None and b_.get("gust") is not None and (a_.get("n") or 24) >= 22 and (b_.get("n") or 24) >= 22 and d < loc.date().isoformat():
+                    obs_g[d] = (a_["gust"] + b_["gust"]) / 2
+        except Exception as eg:
+            print("Rachas de Salou: sin datos de Meteocat", eg)
+        if len(obs_g) < 200:
+            obs_g = {d: v["gust"] for d, v in H["days"].items() if v.get("gust") is not None and (v.get("src") == "aemet" or (v.get("n") or 0) >= 22)}
+        else:
+            print("Rachas: se aprende con la media de Tarragona y Cambrils (%d días)" % len(obs_g))
         filas = [(d, rasgos_racha(d, prevision[d]), obs_g[d]) for d in sorted(obs_g) if d in prevision]
         filas = [f for f in filas if f[1] is not None]
         if len(filas) >= 200:
