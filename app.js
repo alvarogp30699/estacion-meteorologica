@@ -3502,10 +3502,37 @@
     return r;
   }
   /* Gráfico de las últimas 24 h: lo medido en la estación si lo hay; si no, el modelo */
+  /* fuera de casa: últimas 24 h de la estación de Meteocat más cercana (≤ 20 km), si la hay */
+  var EHIST = null, EHIST_T = 0;
+  function awayStationHist() {
+    if (isHome || !EHIST || !EHIST.stations) { return null; }
+    var best = null, bk = 20.01;
+    for (var id in EHIST.stations) { var e = EHIST.stations[id], k = distKm(cfg.lat, cfg.lon, e.lat, e.lon); if (k < bk) { bk = k; best = e; } }
+    return best ? { st: best, km: bk } : null;
+  }
   function openHistory() {
     if (!W) { return; }
-    var pts = [], src;
-    if (obsFresh() && STN.hours && STN.hours.length > 3) {
+    if (!isHome && Date.now() - EHIST_T > 10 * 60000) {
+      EHIST_T = Date.now();
+      getJSON('estaciones_hist.json?t=' + Math.floor(Date.now() / 600000), function (r) { EHIST = r; openHistory(); }, function () { EHIST = null; openHistory(); });
+      return;
+    }
+    var pts = [], src, aw = awayStationHist();
+    if (aw) {
+      /* lo medido en esa estación; las horas que falten, del modelo */
+      var hA = W.hourly, ixA = hourIndex(hA, W.current), tm = {}, rm = {};
+      for (var a1 = 0; a1 < aw.st.t.length; a1++) { tm[new Date(aw.st.t[a1][0]).getTime()] = aw.st.t[a1][1]; }
+      for (var a2 = 0; a2 < aw.st.r.length; a2++) { rm[new Date(aw.st.r[a2][0]).getTime()] = aw.st.r[a2][1]; }
+      var fillA = 0;
+      for (var kA = Math.max(0, ixA - 24); kA <= ixA; kA++) {
+        var dA = parseLocal(hA.time[kA]), vA = tm[dA.getTime()];
+        if (vA != null) { pts.push({ d: dA, t: vA, r: rm[dA.getTime()] || 0 }); }
+        else { pts.push({ d: dA, t: hA.temperature_2m[kA], r: hA.precipitation[kA] || 0, m: true }); fillA++; }
+      }
+      var lastA = aw.st.t[aw.st.t.length - 1], dl = new Date(lastA[0]);
+      if (pts.length && dl.getTime() - pts[pts.length - 1].d.getTime() > 20 * 60000 && Date.now() - dl.getTime() < 3 * 3600000) { pts.push({ d: dl, t: lastA[1], r: 0 }); }
+      src = 'Medido en ' + String(aw.st.name).split(' - ')[0] + ' (a ' + fmtNum(aw.km, 0) + ' km)' + (fillA > 2 ? ' · ' + fillA + ' h del modelo' : '');
+    } else if (obsFresh() && STN.hours && STN.hours.length > 3) {
       /* lo medido en la estación (AEMET solo da unas 12 h) y, para completar las 24 h, el modelo en las horas más antiguas */
       src = 'Medido en ' + STN.station;
       var hm2 = W.hourly, ix = hourIndex(hm2, W.current), first = new Date(STN.hours[0].t).getTime(), filled = 0, fromH = 0;

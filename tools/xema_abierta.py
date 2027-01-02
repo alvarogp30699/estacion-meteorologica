@@ -218,6 +218,8 @@ if lista:
                 s["tmin"] = v if s["tmin"] is None else min(s["tmin"], v)
             if campo == "temp":
                 s["temps"].append([t, v])
+            if campo == "rain":
+                s.setdefault("rains", []).append([t, v])
             if campo == "rad":
                 s.setdefault("rads", []).append([t, round(v)])
             s["last"][campo] = (t, v)
@@ -244,6 +246,24 @@ if lista:
                 pass
             o.pop("rad", None) if "rad" not in s["last"] else None
             sal.append(o)
+        # últimas 26 h de cada estación (temperatura y lluvia cada media hora), para el gráfico de 24 h
+        # cuando estás fuera de casa: va en su propio archivo y la app solo lo pide al abrir ese gráfico
+        lim26 = (ahora - timedelta(hours=26)).strftime("%Y-%m-%dT%H:%MZ")
+        hist = {}
+        for o in sal:
+            s_ = por.get(o["id"]) or {}
+            # una por hora (la de en punto) y la última; la lluvia, sumada por horas: así el archivo pesa poco
+            tt_ = [[x[0], x[1]] for x in s_.get("temps", []) if x[0] >= lim26 and x[0][14:16] == "00"]
+            ul = [x for x in s_.get("temps", []) if x[0] >= lim26]
+            if ul and (not tt_ or ul[-1][0] != tt_[-1][0]):
+                tt_.append([ul[-1][0], ul[-1][1]])
+            rr_ = {}
+            for x in s_.get("rains", []):
+                if x[0] >= lim26 and x[1]:
+                    k_ = x[0][:13] + ":00Z"; rr_[k_] = round(rr_.get(k_, 0) + x[1], 1)
+            if len(tt_) >= 8:
+                hist[o["id"]] = {"name": o["name"], "lat": o["lat"], "lon": o["lon"], "t": tt_, "r": sorted(rr_.items())}
+        guardar("estaciones_hist.json", {"updated": ahora.isoformat(timespec="seconds"), "stations": hist})
         guardar(OUT, {"updated": ahora.isoformat(timespec="seconds"), "stations": sal,
                       "source": "Meteocat (XEMA, datos abiertos de la Generalitat)"})
         print("Estaciones en directo: %d de %d" % (len(sal), len(lista)), ", ".join("%s %s°" % (o["id"], o.get("temp")) for o in sal[:12]))
