@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-02T07:46:04+00:00",
+ "updated": "2027-01-02T08:00:58+00:00",
  "zone": "Litoral sur de Tarragona",
  "alerts": [
   {
@@ -10,6 +10,16 @@
    "instruction": "Esté atento. Manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños moderados a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
    "headline": "Aviso de vientos de nivel amarillo. Litoral sur de Tarragona",
    "onset": "2027-01-02T10:00:00+01:00",
+   "expires": "2027-01-02T23:59:59+01:00"
+  },
+  {
+   "level": "amarillo",
+   "event": "Fenómenos costeros",
+   "detail": "Viento del oeste y suroeste de 50 a 60 km/h (fuerza 7)",
+   "description": "Viento del oeste y suroeste de 50 a 60 km/h (fuerza 7).",
+   "instruction": "Esté atento. Manténgase informado de la predicción meteorológica más actualizada. Se pueden producir daños moderados a personas y bienes, especialmente a aquellos vulnerables o en zonas expuestas al fenómeno.",
+   "headline": "Aviso de costeros de nivel amarillo. Costa - Litoral sur de Tarragona",
+   "onset": "2027-01-02T17:00:00+01:00",
    "expires": "2027-01-02T23:59:59+01:00"
   },
   {
