@@ -60,7 +60,7 @@ def nivel(c, v):
 
 prev = cargar(OUT, {})
 E = cargar(os.path.join(D, "estado.json"), {})
-if prev.get("trainedOn") == hoy.isoformat() and E.get("relleno") and (ahora - datetime.fromisoformat(prev["updated"])).total_seconds() < 3600:
+if prev.get("trainedOn") == hoy.isoformat() and E.get("relleno") and prev.get("metrics") and (ahora - datetime.fromisoformat(prev["updated"])).total_seconds() < 3600:
     print("Aire de Cataluña: hecho hace poco"); sys.exit(0)
 
 # se guarda por meses (un archivo por mes), así cada día solo cambia el del mes actual y el repositorio no crece de más
@@ -86,6 +86,22 @@ def guardar_meses(carp, X, meses):
 O = por_meses(os.path.join(D, "medido"))            # {estación: {hora UTC: {o3,…}}}
 tocados_o = set()
 EST = cargar(os.path.join(D, "estaciones.json"), {})  # {estación: {name, lat, lon}}
+
+
+def coord(v, lo, hi):
+    """la XVPCA da a veces las coordenadas sin la coma (42003307 = 42,003307): se corre la coma hasta que cuadre"""
+    v = float(v)
+    while abs(v) > hi:
+        v /= 10.0
+    return v if lo <= v <= hi else None
+
+
+for s_, e_ in list(EST.items()):
+    la, lo_ = coord(e_["lat"], 40.0, 43.5), coord(e_["lon"], -0.5, 3.5)
+    if la is None or lo_ is None:
+        del EST[s_]
+    else:
+        e_["lat"], e_["lon"] = la, lo_
 # 1) medido, de más reciente a más antiguo (45 días por tanda), hasta un año; cada día se añade lo último
 try:
     tandas = []
@@ -106,7 +122,9 @@ try:
                 if not c or not s:
                     continue
                 if s not in EST and f.get("latitud") and f.get("longitud"):
-                    EST[s] = {"name": f.get("nom_estacio"), "lat": float(f["latitud"]), "lon": float(f["longitud"]), "tipus": f.get("tipus_estacio") or ""}
+                    la, lo_ = coord(f["latitud"], 40.0, 43.5), coord(f["longitud"], -0.5, 3.5)
+                    if la is not None and lo_ is not None:
+                        EST[s] = {"name": f.get("nom_estacio"), "lat": la, "lon": lo_, "tipus": f.get("tipus_estacio") or ""}
                 dia = date.fromisoformat(f["data"][:10])
                 for h in range(1, 25):
                     v = f.get("h%02d" % h)
@@ -166,7 +184,7 @@ def rasgos(s, k, m):
     t = datetime.fromisoformat(k + ":00+00:00"); doy = 2 * math.pi * t.timetuple().tm_yday / 365.25; hr = 2 * math.pi * t.hour / 24
     e = EST[s]; tp = e.get("tipus", "").lower()
     return m + [math.sin(hr), math.cos(hr), math.sin(doy), math.cos(doy), e["lat"], e["lon"],
-                1.0 if "tr" in tp else 0.0, 1.0 if "ind" in tp else 0.0, 1.0 if "fons" in tp or "fondo" in tp else 0.0]
+                1.0 if "tr" in tp else 0.0, 1.0 if "ind" in tp else 0.0, 1.0 if ("fons" in tp or "fondo" in tp or "back" in tp) else 0.0]
 
 
 # 3) IA por contaminante
