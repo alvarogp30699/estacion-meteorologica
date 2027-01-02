@@ -4,10 +4,10 @@
   "temp_pares": 236,
   "temp_pares_cambrils": 2927,
   "temp_z_cambrils": [
-   0.4,
    0.6,
-   -0.6
+   -0.6,
+   0.3
   ]
  },
- "updated": "2027-01-02T13:31:55+00:00"
+ "updated": "2027-01-02T14:32:04+00:00"
 }
