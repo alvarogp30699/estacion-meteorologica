@@ -5418,8 +5418,8 @@
   }
   function setLocation(l) {
     if (!l || isNaN(+l.lat) || isNaN(+l.lon) || (+l.lat === 0 && +l.lon === 0)) { return; }
-    /* a menos de 15 km de casa cuenta como casa (avisos de AEMET y estación de Reus siguen valiendo) */
-    isHome = kmBetween(l, BASE) < 15;
+    /* a menos de 5 km de casa cuenta como casa; Tarragona, Reus o Constantí ya usan su propia estación y la IA provincial */
+    isHome = kmBetween(l, BASE) < 5;
     rememberLoc(l);
     /* el nombre es siempre el del sitio elegido (antes, un favorito cercano salía como «Salou») */
     var atHome = !l.gps && kmBetween(l, HOME) < 0.5;
